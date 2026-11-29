@@ -1,0 +1,9 @@
+.git
+.env
+config.yaml
+data/
+tests/
+n8n/
+*.html
+__pycache__/
+.pytest_cache/

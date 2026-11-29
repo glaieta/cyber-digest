@@ -1,0 +1,105 @@
+# Copia questo file in config.yaml e adattalo.
+# I secret (chiavi API, password SMTP) NON vanno qui: si passano come variabili
+# d'ambiente (vedi .env.example).
+
+report_name: "Cyber Digest"
+timezone: Europe/Rome
+state_file: ./data/state.json        # memoria delle notizie già inviate (solo daily)
+
+email:
+  from: digest@example.com
+  to:
+    - security@example.com
+  subject_prefix: "[CYBER DIGEST]"
+  send_when_empty: true               # manda un'email anche se non ci sono novità
+
+# --- Modello -------------------------------------------------------------------
+# Qualsiasi API compatibile OpenAI. Esempi (verifica l'ID esatto del modello nel
+# catalogo del provider):
+#
+#   OVHcloud AI Endpoints: base_url: https://oai.endpoints.kepler.ai.cloud.ovh.net/v1
+#   regolo.ai:             base_url: https://api.regolo.ai/v1
+#   Ollama locale:         base_url: http://localhost:11434/v1   (nessuna chiave)
+#
+# Per AWS Bedrock: provider: bedrock, model: <model id>, region: eu-west-1
+# (credenziali AWS standard; richiede: pip install boto3)
+llm:
+  provider: openai
+  base_url: https://oai.endpoints.kepler.ai.cloud.ovh.net/v1
+  model: Qwen3.8-27B
+  api_key_env: LLM_API_KEY
+  temperature: 0.2
+  max_tokens: 12000
+  json_mode: true          # metti false se il provider non supporta response_format
+  # Parametri extra passati così come sono all'API. Per i modelli Qwen con
+  # ragionamento, se il provider lo supporta, può servire disattivarlo:
+  # extra_body:
+  #   chat_template_kwargs:
+  #     enable_thinking: false
+
+nvd:
+  enabled: true            # CVSS, descrizione ufficiale e KEV CISA da NVD
+  api_key_env: NVD_API_KEY # facoltativa: senza chiave ~6 secondi per CVE
+
+ntfy:
+  enabled: false
+  url_env: NTFY_URL        # es. https://ntfy.sh/il-tuo-topic
+  token_env: NTFY_TOKEN
+  on_alerts: true          # notifica se ci sono prodotti a rischio
+  on_error: true           # notifica se il digest non viene generato
+
+daily:
+  window_hours: 36
+  monday_window_hours: 72  # il lunedì copre anche il weekend
+  max_articles: 120
+  max_news: 10
+  max_cves: 20
+  dedup: true
+
+weekly:
+  window_hours: 168
+  max_articles: 150
+  max_news: 5
+  max_cves: 12
+  dedup: false
+
+# --- Fonti ---------------------------------------------------------------------
+feeds:
+  - { source: "CSIRT Italia",         url: "https://www.acn.gov.it/portale/feedrss/-/journal/rss/20119/723192" }
+  - { source: "CERT-EU Threat Intel", url: "https://cert.europa.eu/publications/threat-intelligence-rss" }
+  - { source: "CERT-EU Advisories",   url: "https://cert.europa.eu/publications/security-advisories-rss" }
+  - { source: "SANS ISC",             url: "https://isc.sans.edu/rssfeed_full.xml" }
+  - { source: "The Hacker News",      url: "https://feeds.feedburner.com/TheHackersNews" }
+  - { source: "Bleeping Computer",    url: "https://www.bleepingcomputer.com/feed/" }
+  - { source: "Krebs on Security",    url: "https://krebsonsecurity.com/feed/" }
+  - { source: "UK NCSC",              url: "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml" }
+
+# --- I tuoi prodotti -------------------------------------------------------------
+# Elenca anche i componenti sottostanti: una falla in Python riguarda Django,
+# una in runc o containerd riguarda Docker. Evita termini troppo generici
+# ("edge", "teams" da soli) che compaiono in frasi qualsiasi.
+watchlist:
+  - name: Nginx
+    keywords: [nginx]
+  - name: PostgreSQL
+    keywords: [postgresql, postgres]
+  - name: OpenSSH
+    keywords: [openssh, ssh]
+  - name: Apache HTTP Server
+    keywords: [apache http server, httpd, apache2]
+  - name: Django
+    keywords: [django, python]
+  - name: Docker
+    keywords: [docker, containerd, runc]
+  - name: GitLab
+    keywords: [gitlab]
+  - name: VMware ESXi
+    keywords: [vmware esxi, esxi, vcenter]
+  - name: Microsoft 365
+    keywords: [microsoft 365, m365, office 365, exchange online, sharepoint, outlook]
+  - name: Fortinet FortiGate
+    keywords: [fortigate, fortios, fortinet]
+  - name: Google Chrome
+    keywords: [google chrome, chrome, chromium, v8]
+  - name: Mozilla Firefox
+    keywords: [firefox, mozilla firefox]
