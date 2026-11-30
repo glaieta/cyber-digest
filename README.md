@@ -134,6 +134,9 @@ Con un modello open weight di taglia media su un cloud europeo resta nell'ordine
 **un euro al mese** per daily e weekly insieme; controlla i prezzi correnti del tuo
 provider. NVD è gratuito (con una API key gratuita è più veloce).
 
+Ogni esecuzione registra nel log i token effettivi (ingresso, uscita e ragionamento);
+con `price_input_per_mtok` e `price_output_per_mtok` in `llm` riporta anche il costo.
+
 ## Limiti
 
 - Il modello può sbagliare: i controlli riducono gli errori, non li eliminano.

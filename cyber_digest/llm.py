@@ -45,7 +45,28 @@ def extract_json(text: str) -> dict:
     return data
 
 
-def _openai_compatible(prompt: str, cfg: dict) -> str:
+def _count(value) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def describe_usage(usage: dict, cfg: dict) -> str:
+    """Token consumati (dati del provider) e costo, se in configurazione ci sono i prezzi."""
+    if not usage:
+        return "token non comunicati dal provider"
+    text = f"token: {usage['input']} in ingresso, {usage['output']} in uscita"
+    if usage.get("reasoning"):
+        text += f" (di cui {usage['reasoning']} di ragionamento)"
+    price_in, price_out = cfg.get("price_input_per_mtok"), cfg.get("price_output_per_mtok")
+    if price_in is not None and price_out is not None:
+        cost = (usage["input"] * float(price_in) + usage["output"] * float(price_out)) / 1_000_000
+        text += f"; costo {cost:.4f} {cfg.get('price_currency') or ''}".rstrip()
+    return text
+
+
+def _openai_compatible(prompt: str, cfg: dict) -> tuple[str, dict]:
     api_key = secret(cfg["api_key_env"])
     headers = {"Content-Type": "application/json"}
     if api_key:
@@ -67,10 +88,16 @@ def _openai_compatible(prompt: str, cfg: dict) -> str:
     choice = (data.get("choices") or [{}])[0]
     if choice.get("finish_reason") == "length":
         log.warning("Risposta troncata per limite di token (max_tokens=%s)", cfg["max_tokens"])
-    return (choice.get("message") or {}).get("content") or ""
+    raw_usage = data.get("usage") or {}
+    usage = {
+        "input": _count(raw_usage.get("prompt_tokens")),
+        "output": _count(raw_usage.get("completion_tokens")),
+        "reasoning": _count((raw_usage.get("completion_tokens_details") or {}).get("reasoning_tokens")),
+    } if raw_usage else {}
+    return (choice.get("message") or {}).get("content") or "", usage
 
 
-def _bedrock(prompt: str, cfg: dict) -> str:
+def _bedrock(prompt: str, cfg: dict) -> tuple[str, dict]:
     try:
         import boto3  # opzionale: pip install boto3
     except ImportError as exc:
@@ -83,7 +110,9 @@ def _bedrock(prompt: str, cfg: dict) -> str:
     )
     if resp.get("stopReason") == "max_tokens":
         log.warning("Risposta troncata per limite di token (max_tokens=%s)", cfg["max_tokens"])
-    return "".join(part.get("text", "") for part in resp["output"]["message"]["content"])
+    raw_usage = resp.get("usage") or {}
+    usage = {"input": _count(raw_usage.get("inputTokens")), "output": _count(raw_usage.get("outputTokens"))} if raw_usage else {}
+    return "".join(part.get("text", "") for part in resp["output"]["message"]["content"]), usage
 
 
 def generate_json(prompt: str, cfg: dict) -> dict:
@@ -94,8 +123,10 @@ def generate_json(prompt: str, cfg: dict) -> dict:
     for attempt in range(1, attempts + 1):
         try:
             started = time.monotonic()
-            text = call(prompt, cfg)
-            log.info("Risposta LLM in %.1fs (%d caratteri)", time.monotonic() - started, len(text))
+            text, usage = call(prompt, cfg)
+            # registrato anche se poi il JSON non è valido: il tentativo si paga comunque
+            log.info("Risposta LLM in %.1fs (%d caratteri) · %s",
+                     time.monotonic() - started, len(text), describe_usage(usage, cfg))
             return extract_json(text)
         except LLMError as exc:
             last_error = exc

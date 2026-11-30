@@ -31,6 +31,11 @@ llm:
   temperature: 0.2
   max_tokens: 12000
   json_mode: true          # metti false se il provider non supporta response_format
+  # Facoltativi: prezzi per 1M token del tuo provider. Se impostati, il log di ogni
+  # esecuzione riporta il costo (oltre ai token, che sono sempre registrati).
+  # price_input_per_mtok: 0.50
+  # price_output_per_mtok: 3.40
+  # price_currency: EUR
   # Parametri extra passati così come sono all'API. Per i modelli Qwen con
   # ragionamento, se il provider lo supporta, può servire disattivarlo:
   # extra_body:

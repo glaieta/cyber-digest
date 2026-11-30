@@ -34,6 +34,9 @@ DEFAULTS: dict[str, Any] = {
         "retries": 2,
         "extra_body": {},              # parametri extra specifici del provider
         "region": None,                # solo per bedrock
+        "price_input_per_mtok": None,  # prezzi per 1M token: se impostati, il log riporta il costo
+        "price_output_per_mtok": None,
+        "price_currency": "EUR",
     },
     "nvd": {
         "enabled": True,

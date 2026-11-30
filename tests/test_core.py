@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from cyber_digest.feeds import Article, clean_text, parse_feed
-from cyber_digest.llm import LLMError, extract_json
+from cyber_digest.llm import LLMError, describe_usage, extract_json
 from cyber_digest.selection import select_articles
 from cyber_digest.verify import mentions, postprocess
 
@@ -141,3 +141,11 @@ def test_nvd_enrich_parses_score_kev_and_handles_outage(monkeypatch):
     many = [{"id": f"CVE-2026-{1000 + i}", "valid_id": True} for i in range(10)]
     assert nvd.enrich(many, {"timeout": 5}, "ua")["failed"] == 10
     assert len(calls) == 3  # dopo 3 errori consecutivi smette di chiamare
+
+
+def test_describe_usage_with_and_without_prices():
+    usage = {"input": 6000, "output": 10000, "reasoning": 7000}
+    assert describe_usage(usage, {}) == "token: 6000 in ingresso, 10000 in uscita (di cui 7000 di ragionamento)"
+    cfg = {"price_input_per_mtok": 0.5, "price_output_per_mtok": 3.4, "price_currency": "EUR"}
+    assert describe_usage(usage, cfg).endswith("costo 0.0370 EUR")  # 0.003 + 0.034
+    assert describe_usage({}, cfg) == "token non comunicati dal provider"
