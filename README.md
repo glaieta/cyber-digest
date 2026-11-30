@@ -110,6 +110,32 @@ Verifica l'ID esatto del modello nel catalogo del provider. Con i modelli che
 "ragionano" il blocco `<think>…</think>` viene rimosso automaticamente; se il
 provider non supporta `response_format`, imposta `json_mode: false`.
 
+**Configurazione provata: qwen3.8-27b su regolo.ai** (è quella di `config.example.yaml`):
+
+```yaml
+llm:
+  base_url: https://api.regolo.ai/v1
+  model: qwen3.8-27b          # ID tutto minuscolo
+  max_tokens: 24000           # il massimo per questo modello su regolo
+  timeout: 900                # 15 minuti per tentativo
+  extra_body:
+    reasoning_effort: medium  # ragionamento attivo
+```
+
+Cosa abbiamo osservato:
+
+- **Il ragionamento consuma `max_tokens`.** Il limite vale per ragionamento e
+  risposta insieme: con 12000 token un'esecuzione ha speso tutto nel ragionamento
+  ed è tornata vuota. Con 24000 c'è margine.
+- **È lento.** Una risposta richiede 2-5 minuti: da qui il timeout di 15 minuti
+  (il default di 300 secondi è al limite).
+- **`reasoning_effort`** è accettato (`low`, `medium`, `xhigh`…), ma nelle nostre
+  prove non ha cambiato in modo misurabile quanto il modello ragiona. Per
+  disattivare il ragionamento si usa `chat_template_kwargs: {enable_thinking: false}`
+  in `extra_body`: molto più veloce, ma la qualità del digest va verificata.
+- **Costo misurato:** un settimanale con 100 articoli ha usato circa 18 mila token
+  in ingresso e 9 mila in uscita (5 mila di ragionamento).
+
 ## Pianificazione
 
 Con cron (il fuso orario si imposta con `CRON_TZ`, supportato da cronie e da altre implementazioni):
