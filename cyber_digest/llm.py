@@ -99,9 +99,7 @@ def generate_json(prompt: str, cfg: dict) -> dict:
             return extract_json(text)
         except LLMError as exc:
             last_error = exc
-        except (requests.RequestException, ValueError) as exc:
-            last_error = LLMError(f"Errore di chiamata al modello: {exc}")
-        except Exception as exc:  # errori boto3 e simili
+        except Exception as exc:  # rete, JSON della risposta, errori boto3 e simili
             last_error = LLMError(f"Errore di chiamata al modello: {exc}")
         log.warning("Tentativo %d/%d fallito: %s", attempt, attempts, last_error)
         if attempt < attempts:

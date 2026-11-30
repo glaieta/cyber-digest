@@ -42,6 +42,17 @@ def _as_list(value) -> list:
     return value if isinstance(value, list) else []
 
 
+def _find_by_name(by_name: dict[str, dict], name: str) -> dict | None:
+    """Cerca per nome normalizzato: prima corrispondenza esatta, poi per sottostringa."""
+    key = _norm(name)
+    if key in by_name:
+        return by_name[key]
+    for k, v in by_name.items():
+        if key and (key in k or k in key):
+            return v
+    return None
+
+
 def postprocess(digest: dict, articles: list[Article], watchlist: list[dict]) -> dict:
     digest["top_news"] = [n for n in _as_list(digest.get("top_news")) if isinstance(n, dict)]
     for news in digest["top_news"]:
@@ -73,18 +84,9 @@ def postprocess(digest: dict, articles: list[Article], watchlist: list[dict]) ->
         if isinstance(item, dict) and item.get("product"):
             by_name[_norm(item["product"])] = item
 
-    def find(name: str) -> dict | None:
-        key = _norm(name)
-        if key in by_name:
-            return by_name[key]
-        for k, v in by_name.items():
-            if key and (key in k or k in key):
-                return v
-        return None
-
     status = []
     for product in watchlist:
-        item = find(product["name"]) or {}
+        item = _find_by_name(by_name, product["name"]) or {}
         status.append({
             "product": product["name"],
             "safe": item.get("safe") is not False,
@@ -95,19 +97,10 @@ def postprocess(digest: dict, articles: list[Article], watchlist: list[dict]) ->
         })
     status_by_name = {_norm(s["product"]): s for s in status}
 
-    def status_for(name: str) -> dict | None:
-        key = _norm(name)
-        if key in status_by_name:
-            return status_by_name[key]
-        for k, v in status_by_name.items():
-            if key and (key in k or k in key):
-                return v
-        return None
-
     # 2) Coerenza con CVE e notizie
     def flag(names, cve_id: str | None, note: str, url: str | None) -> None:
         for name in names or []:
-            s = status_for(name)
+            s = _find_by_name(status_by_name, name)
             if s is None:
                 continue
             if s["safe"]:
