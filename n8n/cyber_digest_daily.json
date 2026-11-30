@@ -2,6 +2,9 @@
   "name": "cyber_digest_daily",
   "nodes": [
     {
+      "name": "Schedule Trigger (Lun-Sab 7:30)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
       "parameters": {
         "rule": {
           "interval": [
@@ -12,52 +15,53 @@
           ]
         }
       },
-      "id": "1c90e090-062b-4bce-8bd5-aa7f1d502c26",
-      "name": "Schedule Trigger (Lun-Sab 7:30)",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
+      "id": "3b2a9fa2-5e53-58e3-8197-69eefda8afb9",
       "position": [
-        -2240,
-        448
+        0,
+        300
       ]
     },
     {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "feeds-list",
-              "name": "feeds",
-              "value": "[{\"url\": \"https://www.acn.gov.it/portale/feedrss/-/journal/rss/20119/723192\", \"source\": \"CSIRT Italia\"}, {\"url\": \"https://cert.europa.eu/publications/threat-intelligence-rss\", \"source\": \"CERT-EU Threat Intel\"}, {\"url\": \"https://cert.europa.eu/publications/security-advisories-rss\", \"source\": \"CERT-EU Advisories\"}, {\"url\": \"https://isc.sans.edu/rssfeed_full.xml\", \"source\": \"SANS ISC\"}, {\"url\": \"https://feeds.feedburner.com/TheHackersNews\", \"source\": \"The Hacker News\"}, {\"url\": \"https://www.bleepingcomputer.com/feed/\", \"source\": \"Bleeping Computer\"}, {\"url\": \"https://krebsonsecurity.com/feed/\", \"source\": \"Krebs on Security\"}, {\"url\": \"https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml\", \"source\": \"UK NCSC\"}]",
-              "type": "string"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "id": "c1d04a5e-e130-4a77-9cd7-2c5a13fe3237",
-      "name": "Set Feed List",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
+      "name": "Esegui ora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "id": "830fc6d1-750e-5501-b92f-a67063ec3983",
       "position": [
-        -2000,
-        448
+        0,
+        460
       ]
     },
     {
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "parameters": {
-        "jsCode": "const feedsRaw = $json.feeds;\nlet feeds;\ntry {\n  feeds = JSON.parse(feedsRaw);\n} catch (e) {\n  feeds = [];\n}\nreturn feeds.map(f => ({ json: f }));\n"
+        "jsCode": "// CONFIGURAZIONE (equivale a config.yaml della versione Python): modifica qui.\n// I secret NON stanno qui: la chiave del modello è nella credenziale \"Header Auth\"\n// del nodo \"Call LLM\", le chiavi Mailjet nella credenziale dei nodi di invio.\nreturn [{\n  json: {\n    mode: 'daily',                        // daily | weekly\n    title: 'Cyber Digest giornaliero',\n    subjectPrefix: '[CYBER DIGEST]',\n    timezone: 'Europe/Rome',\n\n    windowHours: 36,\n    mondayWindowHours: 72, // il lunedì copre anche il weekend (0 = come gli altri giorni)\n    maxArticles: 120,\n    maxUndated: 15,\n    maxNews: 10,\n    maxCves: 20,\n    summaryChars: 600,\n    dedup: true,                        // non riproporre notizie già inviate\n    dedupDays: 7,\n\n    // Configurazione provata: qwen3.8-27b su regolo.ai con ragionamento attivo.\n    // Il ragionamento consuma lo stesso budget di maxTokens della risposta.\n    llm: {\n      baseUrl: 'https://api.regolo.ai/v1',\n      model: 'qwen3.8-27b',\n      temperature: 0.2,\n      maxTokens: 24000,                       // ragionamento + risposta\n      timeoutSeconds: 900,                    // per tentativo: il ragionamento è lento\n      jsonMode: true,                         // false se il provider non supporta response_format\n      extraBody: { reasoning_effort: 'medium' },\n      priceInputPerMtok: null,                // es. 0.50: se impostati, il costo finisce nell'esecuzione\n      priceOutputPerMtok: null,               // es. 3.40\n      priceCurrency: 'EUR',\n    },\n\n    nvd: {\n      enabled: true,\n      apiKey: '',                             // facoltativa (gratuita): da 6,5 a 0,7 secondi per CVE\n    },\n\n    feeds: [\n      { source: 'CSIRT Italia', url: 'https://www.acn.gov.it/portale/feedrss/-/journal/rss/20119/723192' },\n      { source: 'CERT-EU Threat Intel', url: 'https://cert.europa.eu/publications/threat-intelligence-rss' },\n      { source: 'CERT-EU Advisories', url: 'https://cert.europa.eu/publications/security-advisories-rss' },\n      { source: 'SANS ISC', url: 'https://isc.sans.edu/rssfeed_full.xml' },\n      { source: 'The Hacker News', url: 'https://feeds.feedburner.com/TheHackersNews' },\n      { source: 'Bleeping Computer', url: 'https://www.bleepingcomputer.com/feed/' },\n      { source: 'Krebs on Security', url: 'https://krebsonsecurity.com/feed/' },\n      { source: 'UK NCSC', url: 'https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml' },\n    ],\n\n    // Elenca anche i componenti sottostanti: una falla in Python riguarda Django,\n    // una in runc o containerd riguarda Docker. Evita termini troppo generici\n    // (\"edge\", \"teams\" da soli) che compaiono in frasi qualsiasi.\n    watchlist: [\n      { name: 'Nginx', keywords: ['nginx'] },\n      { name: 'PostgreSQL', keywords: ['postgresql', 'postgres'] },\n      { name: 'OpenSSH', keywords: ['openssh', 'ssh'] },\n      { name: 'Apache HTTP Server', keywords: ['apache http server', 'httpd', 'apache2'] },\n      { name: 'Django', keywords: ['django', 'python'] },\n      { name: 'Docker', keywords: ['docker', 'containerd', 'runc'] },\n      { name: 'GitLab', keywords: ['gitlab'] },\n      { name: 'VMware ESXi', keywords: ['vmware esxi', 'esxi', 'vcenter'] },\n      { name: 'Microsoft 365', keywords: ['microsoft 365', 'm365', 'office 365', 'exchange online', 'sharepoint', 'outlook'] },\n      { name: 'Fortinet FortiGate', keywords: ['fortigate', 'fortios', 'fortinet'] },\n      { name: 'Google Chrome', keywords: ['google chrome', 'chrome', 'chromium', 'v8'] },\n      { name: 'Mozilla Firefox', keywords: ['firefox', 'mozilla firefox'] },\n    ],\n  },\n}];\n"
       },
-      "id": "d85e16f6-d647-4663-8e56-7a619b9b44f8",
+      "id": "32730058-b98d-56b6-86b4-64cef7f6657e",
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
       "name": "Split Feeds",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return ($json.feeds || []).map(f => ({ json: f }));\n"
+      },
+      "id": "8f867c74-e944-5b93-ab19-74c79e104fd6",
       "position": [
-        -1760,
-        448
+        440,
+        300
       ]
     },
     {
+      "name": "Fetch RSS Feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "parameters": {
         "url": "={{ $json.url }}",
         "sendHeaders": true,
@@ -82,61 +86,61 @@
           "timeout": 20000
         }
       },
-      "id": "3fa654db-a9fd-468e-b62d-6bcc6ae973dd",
-      "name": "Fetch RSS Feed",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        -1520,
-        448
-      ],
       "retryOnFail": true,
       "maxTries": 2,
       "waitBetweenTries": 3000,
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "jsCode": "// L'HTTP Request sostituisce il JSON in ingresso: recuperiamo la fonte per indice dal nodo Split Feeds\nconst feeds = $('Split Feeds').all();\nconst results = [];\n\nconst decode = (s) => (s || '')\n  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"')\n  .replace(/&#39;|&apos;/g, \"'\").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');\n\nconst clean = (s, max = 600) => decode(\n  (s || '').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').replace(/<[^>]+>/g, ' ')\n).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().substring(0, max);\n\n$input.all().forEach((item, i) => {\n  const xml = item.json.data || item.json.body || '';\n  const sourceName = (feeds[i] && feeds[i].json.source) || 'unknown';\n  if (!xml || typeof xml !== 'string' || item.json.error) return;\n\n  // Atom solo se c'è un vero tag <feed> (non <feedburner:...>) e non c'è <rss>\n  const isAtom = /<feed[\\s>]/i.test(xml) && !/<rss[\\s>]/i.test(xml);\n  const entryTag = isAtom ? 'entry' : 'item';\n  const regex = new RegExp(`<${entryTag}[\\\\s>][\\\\s\\\\S]*?<\\\\/${entryTag}>`, 'gi');\n  const blocks = xml.match(regex) || [];\n\n  for (const block of blocks) {\n    const get = (tag) => {\n      const m = block.match(new RegExp(`<${tag}(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/${tag}>`, 'i'));\n      return m ? m[1].trim() : '';\n    };\n\n    const getLink = () => {\n      const txt = clean(get('link'), 1000);\n      if (txt && /^https?:\\/\\//i.test(txt)) return txt;\n      const tags = block.match(/<link\\b[^>]*>/gi) || [];\n      let fallback = '';\n      for (const t of tags) {\n        const href = (t.match(/href=\"([^\"]+)\"/i) || [])[1];\n        if (!href) continue;\n        const rel = (t.match(/rel=\"([^\"]+)\"/i) || [])[1];\n        if (!rel || rel === 'alternate') return decode(href.trim());\n        if (!fallback) fallback = decode(href.trim());\n      }\n      return fallback;\n    };\n\n    const dateM = block.match(/<(pubDate|published|updated|dc:date)(?:\\s[^>]*)?>([^<]+)</i);\n\n    const title = clean(get('title'), 300);\n    const link = getLink();\n    if (!title && !link) continue;\n\n    results.push({\n      json: {\n        title,\n        link,\n        summary: clean(get('description') || get('summary') || get('content:encoded') || get('content')),\n        pubDate: dateM ? dateM[2].trim() : null,\n        source: sourceName\n      }\n    });\n  }\n});\n\nif (results.length === 0) return [{ json: { _parse_empty: true } }];\nreturn results;\n"
-      },
-      "id": "f02b93cd-0b54-468b-b456-38fad739237c",
-      "name": "Parse RSS Feeds",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "onError": "continueRegularOutput",
+      "id": "bf956329-eff9-58e5-97cf-6d1188619742",
       "position": [
-        -1280,
-        448
+        660,
+        300
       ]
     },
     {
+      "name": "Parse RSS Feeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// L'HTTP Request sostituisce il JSON in ingresso: recuperiamo la fonte per indice dal nodo Split Feeds\nconst feeds = $('Split Feeds').all();\nconst results = [];\n\nconst decode = (s) => (s || '')\n  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"')\n  .replace(/&#39;|&apos;/g, \"'\").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');\n\nconst MAX_SUMMARY = $('Config').first().json.summaryChars || 600;\n\nconst clean = (s, max = MAX_SUMMARY) => decode(\n  (s || '').replace(/<!\\[CDATA\\[|\\]\\]>/g, '').replace(/<[^>]+>/g, ' ')\n).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().substring(0, max);\n\n$input.all().forEach((item, i) => {\n  const xml = item.json.data || item.json.body || '';\n  const sourceName = (feeds[i] && feeds[i].json.source) || 'unknown';\n  if (!xml || typeof xml !== 'string' || item.json.error) return;\n\n  // Atom solo se c'è un vero tag <feed> (non <feedburner:...>) e non c'è <rss>\n  const isAtom = /<feed[\\s>]/i.test(xml) && !/<rss[\\s>]/i.test(xml);\n  const entryTag = isAtom ? 'entry' : 'item';\n  const regex = new RegExp(`<${entryTag}[\\\\s>][\\\\s\\\\S]*?<\\\\/${entryTag}>`, 'gi');\n  const blocks = xml.match(regex) || [];\n\n  for (const block of blocks) {\n    const get = (tag) => {\n      const m = block.match(new RegExp(`<${tag}(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/${tag}>`, 'i'));\n      return m ? m[1].trim() : '';\n    };\n\n    const getLink = () => {\n      const txt = clean(get('link'), 1000);\n      if (txt && /^https?:\\/\\//i.test(txt)) return txt;\n      const tags = block.match(/<link\\b[^>]*>/gi) || [];\n      let fallback = '';\n      for (const t of tags) {\n        const href = (t.match(/href=\"([^\"]+)\"/i) || [])[1];\n        if (!href) continue;\n        const rel = (t.match(/rel=\"([^\"]+)\"/i) || [])[1];\n        if (!rel || rel === 'alternate') return decode(href.trim());\n        if (!fallback) fallback = decode(href.trim());\n      }\n      return fallback;\n    };\n\n    const dateM = block.match(/<(pubDate|published|updated|dc:date)(?:\\s[^>]*)?>([^<]+)</i);\n\n    const title = clean(get('title'), 300);\n    const link = getLink();\n    if (!title && !link) continue;\n\n    results.push({\n      json: {\n        title,\n        link,\n        summary: clean(get('description') || get('summary') || get('content:encoded') || get('content')),\n        pubDate: dateM ? dateM[2].trim() : null,\n        source: sourceName\n      }\n    });\n  }\n});\n\nif (results.length === 0) return [{ json: { _parse_empty: true } }];\nreturn results;\n"
+      },
+      "id": "2c7369cf-6385-5a97-b2c0-68bb45c7e830",
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "name": "Aggregate All Articles",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
       "parameters": {
         "aggregate": "aggregateAllItemData",
         "destinationFieldName": "all_articles",
         "options": {}
       },
-      "id": "9c2c3307-6582-4403-9a43-78d62f173b76",
-      "name": "Aggregate All Articles",
-      "type": "n8n-nodes-base.aggregate",
-      "typeVersion": 1,
+      "id": "322ebdbe-fc2d-5804-9c6e-d22055c3e4b7",
       "position": [
-        -1040,
-        448
+        1100,
+        300
       ]
     },
     {
-      "parameters": {
-        "jsCode": "// Dedup con static data + filtro temporale.\n// NB: gli URL NON vengono marcati come \"visti\" qui, ma solo dal nodo \"Mark Seen URLs\"\n// dopo l'invio riuscito dell'email: se l'AI o l'invio falliscono, le notizie vengono riproposte al run successivo.\nconst now = Date.now();\nconst hourMs = 60 * 60 * 1000;\nconst dayMs = 24 * hourMs;\nconst MAX_ARTICLES = 120;\nconst MAX_UNDATED = 15;\n\n// Finestra: il lunedì copre anche il weekend (il workflow non gira la domenica)\nconst weekday = new Date().toLocaleDateString('en-US', { timeZone: 'Europe/Rome', weekday: 'short' });\nconst windowMs = (weekday === 'Mon' ? 72 : 36) * hourMs;\n\nconst staticData = $getWorkflowStaticData('global');\nif (!staticData.seenUrls) staticData.seenUrls = {};\nfor (const [url, ts] of Object.entries(staticData.seenUrls)) {\n  if (now - ts > 7 * dayMs) delete staticData.seenUrls[url];\n}\n\n// Stato dei feed (per segnalare quelli non raggiungibili)\nconst feeds = $('Split Feeds').all();\nconst responses = $('Fetch RSS Feed').all();\nconst failedFeeds = feeds\n  .filter((f, i) => {\n    const r = responses[i] ? responses[i].json : null;\n    return !r || r.error || !(r.data || r.body);\n  })\n  .map(f => f.json.source);\n\nconst rawArticles = $json.all_articles || [];\nconst seenThisRun = new Set();\nconst dated = [];\nconst undated = [];\n\nfor (const item of rawArticles) {\n  if (!item || item._parse_empty) continue;\n  const url = item.link || '';\n  if (!url || seenThisRun.has(url) || staticData.seenUrls[url]) continue;\n  seenThisRun.add(url);\n\n  const art = {\n    title: item.title || 'No title',\n    link: url,\n    summary: item.summary || '',\n    pubDate: item.pubDate || null,\n    source: item.source || 'unknown'\n  };\n\n  if (!item.pubDate) {\n    if (undated.length < MAX_UNDATED) undated.push(art);\n    continue;\n  }\n  const ts = new Date(item.pubDate).getTime();\n  if (isNaN(ts) || now - ts > windowMs || ts - now > dayMs) continue;\n  art._ts = ts;\n  dated.push(art);\n}\n\ndated.sort((a, b) => b._ts - a._ts);\nconst articles = [...dated, ...undated].slice(0, MAX_ARTICLES).map(({ _ts, ...a }) => a);\n\nif (articles.length === 0) {\n  return [{ json: { _empty: true, articles: [], articlesText: '', count: 0, failedFeeds,\n    feedsTotal: feeds.length } }];\n}\n\nconst articlesText = articles.map((a, i) =>\n  `[${i + 1}] TITOLO: ${a.title}\\nFONTE: ${a.source}\\nDATA: ${a.pubDate || 'n/d'}\\nRIASSUNTO: ${a.summary}\\nURL: ${a.link}`\n).join('\\n\\n---\\n\\n');\n\nreturn [{ json: { _empty: false, articles, articlesText, count: articles.length,\n  newUrls: articles.map(a => a.link), failedFeeds, feedsTotal: feeds.length } }];\n"
-      },
-      "id": "d7e2156e-6d47-4cdf-a1cf-a252c87fd254",
-      "name": "Dedup & Aggregate",
+      "name": "Select Articles",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Selezione degli articoli: finestra temporale, deduplica (se attiva) e limiti di volume.\n// Gli URL NON vengono marcati come \"visti\" qui ma in \"Mark Seen URLs\", dopo l'invio riuscito.\nconst cfg = $('Config').first().json;\nconst now = Date.now();\nconst hourMs = 60 * 60 * 1000;\nconst dayMs = 24 * hourMs;\n\nconst weekday = new Date().toLocaleDateString('en-US', { timeZone: cfg.timezone, weekday: 'short' });\nconst hours = weekday === 'Mon' && cfg.mondayWindowHours ? cfg.mondayWindowHours : cfg.windowHours;\nconst oldest = now - hours * hourMs;\n\nlet seenUrls = {};\nif (cfg.dedup) {\n  const staticData = $getWorkflowStaticData('global');\n  if (!staticData.seenUrls) staticData.seenUrls = {};\n  for (const [url, ts] of Object.entries(staticData.seenUrls)) {\n    if (now - ts > cfg.dedupDays * dayMs) delete staticData.seenUrls[url];\n  }\n  seenUrls = staticData.seenUrls;\n}\n\n// Fonti non raggiungibili (per il banner e per l'errore \"nessuna fonte\")\nconst feeds = $('Split Feeds').all();\nconst responses = $('Fetch RSS Feed').all();\nconst failedFeeds = feeds\n  .filter((f, i) => {\n    const r = responses[i] ? responses[i].json : null;\n    return !r || r.error || !(r.data || r.body);\n  })\n  .map(f => f.json.source);\n\n// Periodo mostrato nell'oggetto e nell'intestazione\nconst fmt = (d) => d.toLocaleDateString('it-IT', { timeZone: cfg.timezone, day: '2-digit', month: '2-digit', year: 'numeric' });\nconst periodLabel = cfg.mode === 'weekly' ? `${fmt(new Date(now - 7 * dayMs))} - ${fmt(new Date(now))}` : fmt(new Date(now));\n\nconst used = new Set();\nconst dated = [];\nconst undated = [];\nfor (const item of $json.all_articles || []) {\n  if (!item || item._parse_empty) continue;\n  const url = item.link || '';\n  if (!url || used.has(url) || seenUrls[url]) continue;\n  used.add(url);\n  const art = {\n    title: item.title || 'No title',\n    link: url,\n    summary: item.summary || '',\n    pubDate: item.pubDate || null,\n    source: item.source || 'unknown',\n  };\n  if (!item.pubDate) {\n    if (undated.length < cfg.maxUndated) undated.push(art);\n    continue;\n  }\n  const ts = new Date(item.pubDate).getTime();\n  if (isNaN(ts) || ts < oldest || ts > now + dayMs) continue; // tollera fusi orari sbagliati nei feed\n  art._ts = ts;\n  dated.push(art);\n}\ndated.sort((a, b) => b._ts - a._ts);\nconst articles = [...dated, ...undated].slice(0, cfg.maxArticles).map(({ _ts, ...a }) => a);\n\nconst articlesText = articles.map((a, i) => {\n  const date = a.pubDate ? new Date(a.pubDate).toISOString() : 'n/d';\n  return `[${i + 1}] TITOLO: ${a.title}\\nFONTE: ${a.source}\\nDATA: ${date}\\nRIASSUNTO: ${a.summary}\\nURL: ${a.link}`;\n}).join('\\n\\n---\\n\\n');\n\nreturn [{\n  json: {\n    _empty: articles.length === 0,\n    allFailed: feeds.length > 0 && failedFeeds.length === feeds.length,\n    periodLabel,\n    articles,\n    articlesText,\n    count: articles.length,\n    newUrls: articles.map(a => a.link),\n    failedFeeds,\n    feedsTotal: feeds.length,\n  },\n}];\n"
+      },
+      "id": "3fca6d2b-5c60-5b2c-805c-c04d3b56d45a",
       "position": [
-        -800,
-        448
+        1320,
+        300
       ]
     },
     {
+      "name": "Nessun articolo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
       "parameters": {
         "conditions": {
           "options": {
@@ -147,7 +151,7 @@
           },
           "conditions": [
             {
-              "id": "cond-empty",
+              "id": "d3e810d9-c65f-57e2-86f0-caf8fd24be13",
               "leftValue": "={{ $json._empty === true }}",
               "rightValue": true,
               "operator": {
@@ -162,133 +166,172 @@
         "looseTypeValidation": true,
         "options": {}
       },
-      "id": "50645c23-be3a-4016-86d2-e30077fce0f2",
-      "name": "Articoli trovati?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
+      "id": "edfdffbb-435b-5def-8e1c-92e2688318b7",
       "position": [
-        -560,
-        448
+        1540,
+        300
       ]
     },
     {
-      "parameters": {
-        "jsCode": "const watchlist = { products: [\n  { name: 'Nginx', keywords: ['nginx'] },\n  { name: 'PostgreSQL', keywords: ['postgresql', 'postgres'] },\n  { name: 'OpenSSH', keywords: ['openssh', 'ssh'] },\n  { name: 'Apache HTTP Server', keywords: ['apache http server', 'httpd', 'apache2'] },\n  { name: 'Django', keywords: ['django', 'python'] },\n  { name: 'Docker', keywords: ['docker', 'containerd', 'runc'] },\n  { name: 'GitLab', keywords: ['gitlab'] },\n  { name: 'Microsoft 365', keywords: ['microsoft 365', 'm365', 'office 365', 'exchange online', 'sharepoint', 'outlook'] },\n  { name: 'Google Chrome', keywords: ['google chrome', 'chrome', 'chromium', 'v8'] }\n]};\n\nconst productList = watchlist.products.map(p =>\n  `- ${p.name} (termini da cercare: ${p.keywords.join(', ')})`\n).join('\\n');\n\nconst articlesText = $json.articlesText || '';\nconst count = $json.count || 0;\n\nconst today = new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });\n\nconst systemPrompt = `Sei un analista di cybersecurity senior. Analizza i seguenti ${count} articoli pubblicati nelle ultime ore (data odierna: ${today}) da fonti istituzionali e specializzate (CSIRT Italia, CERT-EU, SANS ISC, Bleeping Computer, Krebs on Security, UK NCSC, The Hacker News) e produci un digest giornaliero in italiano.\n\nISTRUZIONI:\n1. Seleziona fino a 10 notizie più rilevanti e riassumile in 2-3 righe ciascuna, ordinandole per rilevanza/urgenza.\n2. Estrai le CVE menzionate negli articoli, MASSIMO 20. Priorità: (a) CVE che impattano i prodotti in produzione, (b) CVE sfruttate attivamente / in KEV CISA, (c) CVE Critiche e Alte. Per ognuna: ID, software/sistema affetto, gravità stimata (Critica/Alta/Media/Bassa), descrizione breve (massimo 2 righe).\n3. Per production_status valuta OGNI prodotto della lista e indica se ha vulnerabilità negli articoli di oggi.\n\nPRODOTTI IN PRODUZIONE DA MONITORARE:\n${productList}\n\nREGOLE DI VALUTAZIONE DELL'IMPATTO:\n- Considera impattato un prodotto anche quando la vulnerabilità colpisce il suo runtime o componente sottostante (es. Python per Django, runc/containerd per Docker, Chromium/V8 per Chrome).\n- Segna safe=false solo se un articolo cita esplicitamente il prodotto o uno dei suoi termini/componenti; non estendere notizie generiche (es. \"bug nei motori SQL\") a più prodotti senza un riferimento specifico.\n- Nella note indica il componente coinvolto e, se presente, la condizione di applicabilità (es. \"solo host AMD con nested virtualization\").\n- Riporta solo ID CVE presenti testualmente negli articoli; se non c'è un ID lascia cve_ids vuoto, non inventarlo.\n- Coerenza: se un prodotto compare in impacted_products di una CVE o di una notizia, deve avere safe=false in production_status (es. una falla di Python: sia Python sia Django).\n- NON sono vulnerabilità: disservizi/outage, notizie generiche di settore, breach interni del fornitore senza una falla o un'azione richiesta ai clienti. In questi casi safe=true.\n- Per ogni prodotto con safe=false compila source_url con l'URL dell'articolo che lo cita esplicitamente.\n\nVINCOLI DI LUNGHEZZA: la risposta non deve superare ~6000 token. production_status: note di massimo 1 riga; se safe=true lascia note vuota e cve_ids vuoto.\n\nFORMATO RISPOSTA: rispondi ESCLUSIVAMENTE con un oggetto JSON valido, senza markdown, senza backtick, senza testo prima o dopo. All'interno delle stringhe non usare doppi apici non escapati né a capo letterali.\n{\n  \"date\": \"${today}\",\n  \"top_news\": [\n    {\n      \"rank\": 1,\n      \"title\": \"<titolo>\",\n      \"source\": \"<fonte>\",\n      \"url\": \"<url>\",\n      \"summary\": \"<riassunto 2-3 righe>\",\n      \"production_impact\": false,\n      \"impacted_products\": []\n    }\n  ],\n  \"cve_list\": [\n    {\n      \"id\": \"CVE-XXXX-XXXXX\",\n      \"affected\": \"<software/sistema>\",\n      \"severity\": \"Alta\",\n      \"description\": \"<descrizione breve>\",\n      \"production_impact\": false,\n      \"impacted_products\": []\n    }\n  ],\n  \"production_status\": [\n    {\n      \"product\": \"<nome prodotto esatto dalla lista>\",\n      \"safe\": true,\n      \"cve_ids\": [],\n      \"note\": \"\",\n      \"source_url\": \"\"\n    }\n  ],\n  \"production_alerts_count\": 0\n}\n(severity: \"Critica\", \"Alta\", \"Media\" o \"Bassa\"; production_alerts_count = numero di prodotti con safe=false)\n\nARTICOLI:`;\n\nreturn [{ json: { watchlist, systemPrompt, articlesText, productList, today } }];\n"
-      },
-      "id": "82a10012-191c-4a3a-a111-7acdd962d949",
-      "name": "Build System Prompt",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        -320,
-        608
-      ]
-    },
-    {
-      "parameters": {
-        "promptType": "define",
-        "text": "={{ $json.systemPrompt }}\n\n{{ $json.articlesText }}",
-        "batching": {}
-      },
-      "type": "@n8n/n8n-nodes-langchain.chainLlm",
-      "typeVersion": 1.9,
-      "position": [
-        -80,
-        448
-      ],
-      "id": "13b5f350-5d01-4f5e-94ac-1b4517510cb7",
-      "name": "Basic LLM Chain",
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 5000
-    },
-    {
-      "parameters": {
-        "model": "=eu.anthropic.claude-sonnet-5",
-        "options": {
-          "maxTokensToSample": 16000,
-          "additionalModelRequestFields": "{ \"thinking\": { \"type\": \"disabled\" } }"
-        }
-      },
-      "type": "@n8n/n8n-nodes-langchain.lmChatAwsBedrock",
-      "typeVersion": 1.1,
-      "position": [
-        -80,
-        640
-      ],
-      "id": "3752a97c-76dd-4d5a-bc5c-a441a0856dd5",
-      "name": "AWS Bedrock Chat Model",
-      "credentials": {
-        "aws": {
-          "id": "REPLACE_ME",
-          "name": "REPLACE_ME"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "jsCode": "const item = $input.first();\nconst raw = String(item.json.text || item.json.output || '').trim();\nconst src = $('Dedup & Aggregate').first().json;\nconst today = $('Build System Prompt').first().json.today || '';\n\nconst fallback = (reason) => ({\n  date: today,\n  parse_error: true,\n  parse_error_reason: reason,\n  raw_response: raw.slice(-800),\n  articles: src.articles || [],\n  top_news: [],\n  cve_list: [],\n  production_status: [],\n  production_alerts_count: 0\n});\n\nif (!raw) return [{ json: fallback('Risposta LLM vuota') }];\n\nconst start = raw.indexOf('{');\nconst end = raw.lastIndexOf('}');\nif (start === -1 || end <= start) {\n  return [{ json: fallback(`Nessun oggetto JSON trovato (lunghezza risposta: ${raw.length} caratteri, probabile troncamento)`) }];\n}\n\nlet digest;\ntry {\n  digest = JSON.parse(raw.slice(start, end + 1));\n} catch (e) {\n  return [{ json: fallback(`JSON non valido: ${e.message} (lunghezza risposta: ${raw.length} caratteri, probabile troncamento per limite token)`) }];\n}\n\ndigest.top_news = Array.isArray(digest.top_news) ? digest.top_news : [];\ndigest.cve_list = Array.isArray(digest.cve_list) ? digest.cve_list : [];\ndigest.production_status = Array.isArray(digest.production_status) ? digest.production_status : [];\n\n// Anti-allucinazione: una CVE è \"verificata\" solo se il suo ID compare nel testo degli articoli\nconst sourceText = (src.articlesText || '').toUpperCase();\nconst seenIds = new Set();\ndigest.cve_list = digest.cve_list.filter(c => {\n  if (!c || !c.id) return false;\n  c.id = String(c.id).trim().toUpperCase();\n  if (seenIds.has(c.id)) return false;\n  seenIds.add(c.id);\n  c.in_sources = sourceText.includes(c.id);\n  return true;\n});\n\nconst promptNode = $('Build System Prompt').first().json;\nconst srcArticles = $('Dedup & Aggregate').first().json.articles || [];\nconst cveArr = digest.cve_list;\n// ===== CONTROLLI DETERMINISTICI SU production_status =====\nconst wl = ((promptNode.watchlist || {}).products) || [];\nconst arts = srcArticles || [];\nconst norm = (s) => String(s || '').toLowerCase().trim();\nconst escRe = (s) => s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\nconst mentions = (text, w) => (w.keywords || []).concat([w.name]).some(k =>\n  new RegExp(`(^|[^a-z0-9])${escRe(norm(k))}([^a-z0-9]|$)`, 'i').test(text));\nconst artText = (a) => `${a.title} ${a.summary}`;\nconst byUrl = new Map(arts.map(a => [a.link, a]));\n\n// Tutti i prodotti della watchlist devono comparire\nconst statusOf = (name) => digest.production_status.find(p => norm(p.product) === norm(name));\nfor (const w of wl) {\n  if (!statusOf(w.name)) digest.production_status.push({ product: w.name, safe: true, cve_ids: [], note: '' });\n}\nconst findStatus = (name) => statusOf(name) ||\n  digest.production_status.find(p => norm(name).includes(norm(p.product)) || norm(p.product).includes(norm(name)));\n\n// 1) Coerenza: un prodotto citato come impattato in una CVE o notizia deve risultare a rischio\nconst flag = (names, cveId, note, url) => {\n  for (const n of (names || [])) {\n    const p = findStatus(n);\n    if (!p) continue;\n    if (p.safe !== false) { p.safe = false; p.note = note; p.auto_flagged = true; }\n    p.cve_ids = Array.isArray(p.cve_ids) ? p.cve_ids : [];\n    if (cveId && !p.cve_ids.includes(cveId)) p.cve_ids.push(cveId);\n    if (!p.source_url && url) p.source_url = url;\n  }\n};\nfor (const c of cveArr) if (c.production_impact) flag(c.impacted_products, c.id, `${c.affected || ''}: ${c.description || ''}`.slice(0, 180), null);\nfor (const n of digest.top_news) if (n.production_impact) flag(n.impacted_products, null, String(n.title || '').slice(0, 180), n.url);\n\n// 2) Verifica: la segnalazione è confermata solo se un articolo cita il prodotto (o un suo componente)\nfor (const p of digest.production_status) {\n  if (p.safe !== false) { p.verified = true; continue; }\n  const w = wl.find(x => norm(x.name) === norm(p.product));\n  if (!w) { p.verified = false; continue; }\n  const ids = Array.isArray(p.cve_ids) ? p.cve_ids.map(x => String(x).toUpperCase()) : [];\n  const art = p.source_url && byUrl.get(p.source_url);\n  if (art && mentions(artText(art), w)) { p.verified = true; continue; }\n  // in alternativa: un articolo che cita il prodotto E almeno una delle sue CVE\n  p.verified = ids.length > 0 && arts.some(a => mentions(artText(a), w) && ids.some(id => artText(a).toUpperCase().includes(id)));\n}\n\n// 3) Senza CVE associata la segnalazione resta \"da verificare\" (es. outage, breach del fornitore, PoC generici)\nconst OUTAGE_RE = /outage|disservizi|interruzion|downtime|non disponibil/i;\nfor (const p of digest.production_status) {\n  if (p.safe !== false) continue;\n  const hasCve = Array.isArray(p.cve_ids) && p.cve_ids.length > 0;\n  if (!p.verified) p.check_reason = 'nessun articolo conferma il coinvolgimento del prodotto';\n  else if (!hasCve && OUTAGE_RE.test(p.note || '')) { p.verified = false; p.check_reason = 'disservizio, non una vulnerabilità'; }\n  else if (!hasCve) { p.verified = false; p.check_reason = 'nessuna CVE associata, valutare manualmente'; }\n}\n\ndigest.production_alerts_count = digest.production_status.filter(p => p.safe === false && p.verified).length;\ndigest.production_check_count = digest.production_status.filter(p => p.safe === false && !p.verified).length;\ndigest.date = today || digest.date;\n\nreturn [{ json: digest }];\n"
-      },
-      "id": "fb17edd6-7ea6-492f-a415-cc386d1ca909",
-      "name": "Parse AI Response",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        176,
-        448
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Arricchisce le CVE con dati ufficiali NVD/NIST (CVSS, descrizione, KEV CISA)\nconst digest = $json;\nconst cves = digest.cve_list || [];\nif (digest.parse_error || cves.length === 0) return [{ json: digest }];\n\n// Facoltativa: con API key il limite passa da 5 a 50 richieste/30s\nconst NVD_API_KEY = '';\nconst DELAY_MS = NVD_API_KEY ? 700 : 6500;\nconst delay = (ms) => new Promise(r => setTimeout(r, ms));\n\nconst sevFromScore = (s) => s >= 9 ? 'Critica' : s >= 7 ? 'Alta' : s >= 4 ? 'Media' : 'Bassa';\n\nconst getJson = async (url) => {\n  const headers = { 'User-Agent': 'n8n-cyber-digest/1.1' };\n  if (NVD_API_KEY) headers.apiKey = NVD_API_KEY;\n  if (this && this.helpers && this.helpers.httpRequest) {\n    return await this.helpers.httpRequest({ url, headers, json: true, timeout: 15000 });\n  }\n  const r = await fetch(url, { headers });\n  if (!r.ok) throw new Error(`HTTP ${r.status}`);\n  return await r.json();\n};\n\nconst enriched = [];\nlet nvdOk = 0, nvdFail = 0;\n\nfor (let i = 0; i < cves.length; i++) {\n  const cve = cves[i];\n  if (!/^CVE-\\d{4}-\\d{4,}$/.test(cve.id || '')) { enriched.push(cve); continue; }\n  try {\n    if (i > 0) await delay(DELAY_MS);\n    const data = await getJson(`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(cve.id)}`);\n    const vuln = data && data.vulnerabilities && data.vulnerabilities[0] && data.vulnerabilities[0].cve;\n    if (!vuln) { enriched.push({ ...cve, nvd_found: false }); nvdOk++; continue; }\n\n    const m = vuln.metrics || {};\n    const metric = (m.cvssMetricV40 || [])[0] || (m.cvssMetricV31 || [])[0] || (m.cvssMetricV30 || [])[0] || (m.cvssMetricV2 || [])[0];\n    const score = metric && metric.cvssData ? metric.cvssData.baseScore : null;\n    const vector = metric && metric.cvssData ? metric.cvssData.vectorString : null;\n    const officialDesc = ((vuln.descriptions || []).find(d => d.lang === 'en') || {}).value || '';\n\n    enriched.push({\n      ...cve,\n      nvd_found: true,\n      nvd_score: score,\n      nvd_vector: vector,\n      nvd_description: officialDesc,\n      nvd_kev: !!vuln.cisaExploitAdd,\n      nvd_kev_date: vuln.cisaExploitAdd || null,\n      // Se NVD ha uno score, la gravità viene da lì e non dalla stima del modello\n      severity: score != null ? sevFromScore(score) : cve.severity\n    });\n    nvdOk++;\n  } catch (e) {\n    enriched.push(cve);\n    nvdFail++;\n  }\n}\n\nreturn [{ json: { ...digest, cve_list: enriched, nvd_stats: { ok: nvdOk, failed: nvdFail } } }];\n"
-      },
-      "id": "5a20ec18-9c76-4ed6-b27f-01a3a81941b6",
-      "name": "Enrich CVEs with NVD",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        416,
-        448
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "const d = $json;\nconst src = $('Dedup & Aggregate').first().json;\nconst today = d.date || new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });\n\nconst esc = (s) => String(s == null ? '' : s)\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\nconst safeUrl = (u) => /^https?:\\/\\//i.test(u || '') ? esc(u) : '#';\n\nconst severityColor = (s) => ({\n  'Critica': '#dc2626',\n  'Alta': '#ea580c',\n  'Media': '#d97706',\n  'Bassa': '#16a34a'\n})[s] || '#6b7280';\n\nlet html = `<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>\n  body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; color: #1f2937; background: #f9fafb; }\n  .header { background: #1e3a5f; color: white; padding: 24px 32px; border-radius: 8px 8px 0 0; }\n  .header h1 { margin: 0; font-size: 22px; }\n  .header p { margin: 4px 0 0; font-size: 13px; opacity: 0.8; }\n  .alert-banner { background: #fef3c7; border-left: 4px solid #f59e0b; padding: 12px 20px; font-size: 14px; font-weight: bold; }\n  .ok-banner { background: #f0fdf4; border-left: 4px solid #16a34a; padding: 12px 20px; font-size: 14px; font-weight: bold; color: #15803d; }\n  .error-banner { background: #fef2f2; border-left: 4px solid #dc2626; padding: 12px 20px; font-size: 14px; font-weight: bold; color: #b91c1c; }\n  .section { background: white; margin: 12px 0; padding: 20px 28px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }\n  .section h2 { margin: 0 0 16px; font-size: 16px; color: #1e3a5f; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px; }\n  .executive { font-size: 14px; line-height: 1.8; color: #374151; background: #f8fafc; border-left: 4px solid #1e3a5f; padding: 16px 20px; border-radius: 0 6px 6px 0; }\n  .news-item { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #f3f4f6; }\n  .news-item:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }\n  .news-title { font-weight: bold; font-size: 15px; margin-bottom: 4px; }\n  .news-title a { color: #1e40af; text-decoration: none; }\n  .news-meta { font-size: 12px; color: #6b7280; margin-bottom: 6px; }\n  .news-meta a { color: #1e40af; text-decoration: none; }\n  .news-summary { font-size: 14px; line-height: 1.6; color: #374151; }\n  .impact-badge { display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: bold; margin-left: 6px; }\n  .cve-item { display: flex; align-items: flex-start; margin-bottom: 14px; gap: 12px; }\n  .cve-badge { min-width: 90px; text-align: center; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; color: white; }\n  .cve-details { flex: 1; }\n  .cve-id { font-weight: bold; font-size: 13px; font-family: monospace; }\n  .cve-affected { font-size: 12px; color: #6b7280; }\n  .cve-desc { font-size: 13px; color: #374151; margin-top: 2px; }\n  .cve-links { font-size: 11px; margin-top: 3px; }\n  .cve-links a { color: #6b7280; text-decoration: none; margin-right: 8px; }\n  .trend-item { margin-bottom: 14px; padding: 12px 16px; background: #f8fafc; border-radius: 6px; border-left: 3px solid #1e3a5f; }\n  .trend-title { font-weight: bold; font-size: 14px; color: #1e3a5f; margin-bottom: 4px; }\n  .trend-desc { font-size: 13px; color: #374151; line-height: 1.6; }\n  .prod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\n  .prod-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-radius: 6px; border: 1px solid #e5e7eb; }\n  .prod-item.safe { background: #f0fdf4; border-color: #bbf7d0; }\n  .prod-item.check { background: #f9fafb; border-color: #d1d5db; border-style: dashed; }\n  .check-banner { background: #f3f4f6; border-left: 4px solid #9ca3af; padding: 10px 20px; font-size: 13px; color: #374151; }\n  .prod-item.unsafe { background: #fff7ed; border-color: #fed7aa; }\n  .prod-icon { font-size: 18px; line-height: 1; margin-top: 1px; }\n  .prod-name { font-weight: bold; font-size: 13px; color: #1f2937; }\n  .prod-note { font-size: 12px; color: #6b7280; margin-top: 2px; }\n  .prod-cve { font-size: 11px; font-family: monospace; color: #dc2626; margin-top: 3px; }\n  .kev-badge { display: inline-block; background: #dc2626; color: white; border-radius: 3px; padding: 1px 6px; font-size: 10px; font-weight: bold; margin-left: 6px; }\n  .unverified-badge { display: inline-block; background: #e5e7eb; color: #374151; border-radius: 3px; padding: 1px 6px; font-size: 10px; font-weight: bold; margin-left: 6px; }\n  .cve-score { font-weight: bold; font-size: 12px; margin-left: 6px; }\n  .feed-warn { font-size: 12px; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 10px 14px; margin: 12px 0; }\n  .footer { text-align: center; font-size: 11px; color: #9ca3af; padding: 16px; }\n  .no-content { color: #9ca3af; font-style: italic; font-size: 14px; }\n</style></head><body>`;\n\nconst alertCount = d.production_alerts_count || 0;\nhtml += `<div class=\"header\"><h1>&#x1F6E1;&#xFE0F; Cyber News Daily Digest</h1><p>${esc(today)} &middot; ${src.count || 0} articoli analizzati</p></div>`;\n\n// Avviso feed non raggiungibili\nconst failedFeeds = src.failedFeeds || [];\nconst feedWarn = failedFeeds.length\n  ? `<div class=\"feed-warn\">&#x26A0;&#xFE0F; Feed non raggiungibili oggi (${failedFeeds.length}/${src.feedsTotal || '?'}): ${failedFeeds.map(esc).join(', ')}</div>` : '';\n\nconst footer = `<div class=\"footer\">Generato automaticamente da n8n &middot; Fonti: CSIRT Italia, CERT-EU, SANS ISC, Bleeping Computer, Krebs, UK NCSC, The Hacker News &middot; ${new Date().toISOString()}</div></body></html>`;\n\n// ===== CASO ERRORE =====\nif (d.parse_error) {\n  const arts = d.articles || [];\n  html += `<div class=\"error-banner\">&#x26A0;&#xFE0F; Il digest AI non è stato generato correttamente. Stato dei prodotti in produzione NON verificato. Le notizie verranno riproposte nel prossimo digest.</div>`;\n  html += feedWarn;\n  html += `<div class=\"section\"><h2>Dettaglio errore</h2>\n    <p style=\"font-size:13px\">${esc(d.parse_error_reason || 'Errore sconosciuto')}</p>\n    <pre style=\"font-size:11px;white-space:pre-wrap;background:#f3f4f6;padding:8px;border-radius:4px\">${esc(d.raw_response || '')}</pre>\n  </div>`;\n  html += `<div class=\"section\"><h2>&#x1F4F0; Articoli raccolti (${arts.length})</h2>`;\n  if (arts.length === 0) html += `<p class=\"no-content\">Nessun articolo disponibile.</p>`;\n  for (const a of arts.slice(0, 80)) {\n    html += `<div class=\"news-meta\">[${esc(a.source)}] <a href=\"${safeUrl(a.link)}\">${esc(a.title)}</a></div>`;\n  }\n  html += `</div>` + footer;\n  return [{ json: { html, subject: `[CYBER DIGEST] ${today} - ERRORE generazione digest AI (verificare manualmente)` } }];\n}\n\n// ===== CASO NORMALE =====\nif (alertCount > 0) {\n  html += `<div class=\"alert-banner\">&#x26A0;&#xFE0F; ${alertCount === 1 ? '1 prodotto' : alertCount + ' prodotti'} in produzione con vulnerabilit&#xe0; rilevate oggi</div>`;\n} else {\n  html += `<div class=\"ok-banner\">&#x2705; Nessuna vulnerabilit&#xe0; rilevata sui prodotti in produzione oggi</div>`;\n}\nif (d.production_check_count > 0) {\n  html += `<div class=\"check-banner\">&#x2754; ${d.production_check_count === 1 ? '1 segnalazione' : d.production_check_count + ' segnalazioni'} da verificare manualmente (senza CVE o non confermate dagli articoli)</div>`;\n}\nhtml += feedWarn;\n\n// SEZIONE 1: STATO PRODOTTI\nconst prodStatus = d.production_status || [];\nhtml += `<div class=\"section\"><h2>&#x1F3ED; Stato Prodotti in Produzione</h2>`;\nif (prodStatus.length === 0) {\n  html += `<p class=\"no-content\">Nessun dato disponibile.</p>`;\n} else {\n  html += `<div class=\"prod-grid\">`;\n  const pRank = (p) => p.safe !== false ? 2 : (p.verified === false ? 1 : 0);\n  const sortedProd = [...prodStatus].sort((a, b) => pRank(a) - pRank(b));\n  for (const p of sortedProd) {\n    const toCheck = p.safe === false && p.verified === false;\n    const cls = p.safe !== false ? 'safe' : (toCheck ? 'check' : 'unsafe');\n    const icon = p.safe !== false ? '&#x2705;' : (toCheck ? '&#x2754;' : '&#x26A0;&#xFE0F;');\n    const checkHtml = toCheck ? `<div class=\"prod-note\"><i>Da verificare: ${esc(p.check_reason || 'segnalazione non confermata')}</i></div>` : '';\n    const cveHtml = (!p.safe && Array.isArray(p.cve_ids) && p.cve_ids.length > 0)\n      ? `<div class=\"prod-cve\">${p.cve_ids.map(esc).join(' &middot; ')}</div>` : '';\n    const noteHtml = (!p.safe && p.note) ? `<div class=\"prod-note\">${esc(p.note)}</div>` : '';\n    html += `<div class=\"prod-item ${cls}\">\n      <div class=\"prod-icon\">${icon}</div>\n      <div><div class=\"prod-name\">${esc(p.product)}</div>${noteHtml}${cveHtml}${checkHtml}</div>\n    </div>`;\n  }\n  html += `</div>`;\n}\nhtml += `</div>`;\n\n// SEZIONE 2: TOP NEWS\nconst news = d.top_news || [];\nhtml += `<div class=\"section\"><h2>&#x1F4F0; Top ${news.length} Notizie</h2>`;\nif (news.length === 0) {\n  html += `<p class=\"no-content\">Nessuna notizia rilevante trovata oggi.</p>`;\n} else {\n  const sortedNews = [...news].sort((a, b) => (b.production_impact ? 1 : 0) - (a.production_impact ? 1 : 0));\n  for (const n of sortedNews) {\n    const impactBadge = n.production_impact\n      ? `<span class=\"impact-badge\">&#x26A0;&#xFE0F; IMPATTO PRODUZIONE: ${(n.impacted_products || []).map(esc).join(', ')}</span>` : '';\n    html += `<div class=\"news-item\">\n      <div class=\"news-title\"><a href=\"${safeUrl(n.url)}\">${esc(n.title)}</a>${impactBadge}</div>\n      <div class=\"news-meta\">${esc(n.source)}</div>\n      <div class=\"news-summary\">${esc(n.summary)}</div>\n    </div>`;\n  }\n}\nhtml += `</div>`;\n\n// SEZIONE 3: CVE con dati NVD\nconst cves = d.cve_list || [];\nhtml += `<div class=\"section\"><h2>&#x1F534; CVE rilevanti di oggi (${cves.length})</h2>`;\nif (cves.length === 0) {\n  html += `<p class=\"no-content\">Nessuna CVE menzionata negli articoli di oggi.</p>`;\n} else {\n  const rank = (s) => { const i = ['Critica', 'Alta', 'Media', 'Bassa'].indexOf(s); return i === -1 ? 99 : i; };\n  const sortedCves = [...cves].sort((a, b) => {\n    if (!!b.nvd_kev !== !!a.nvd_kev) return b.nvd_kev ? 1 : -1;\n    if (!!b.production_impact !== !!a.production_impact) return b.production_impact ? 1 : -1;\n    const sa = a.nvd_score || 0, sb = b.nvd_score || 0;\n    if (sb !== sa) return sb - sa;\n    return rank(a.severity) - rank(b.severity);\n  });\n\n  for (const cve of sortedCves) {\n    const impactBadge = cve.production_impact\n      ? `<span class=\"impact-badge\">&#x26A0;&#xFE0F; ${(cve.impacted_products || []).map(esc).join(', ')}</span>` : '';\n    const kevBadge = cve.nvd_kev ? `<span class=\"kev-badge\">&#x1F525; KEV CISA</span>` : '';\n    const unverifiedBadge = cve.in_sources === false\n      ? `<span class=\"unverified-badge\" title=\"ID non presente nel testo degli articoli\">ID DA VERIFICARE</span>` : '';\n    const scoreHtml = cve.nvd_score != null\n      ? `<span class=\"cve-score\" style=\"color:${severityColor(cve.severity)}\">CVSS ${esc(cve.nvd_score)}</span>` : '';\n    const validId = /^CVE-\\d{4}-\\d{4,}$/.test(cve.id || '');\n    const links = validId\n      ? `<a href=\"https://nvd.nist.gov/vuln/detail/${cve.id}\">&#x2192; NVD</a> <a href=\"https://www.cve.org/CVERecord?id=${cve.id}\">&#x2192; CVE.org</a>` : '';\n    const desc = cve.description || cve.nvd_description || '';\n\n    html += `<div class=\"cve-item\">\n      <div class=\"cve-badge\" style=\"background:${severityColor(cve.severity)}\">${esc(cve.severity || 'N/D')}</div>\n      <div class=\"cve-details\">\n        <div class=\"cve-id\">${esc(cve.id)}${scoreHtml}${kevBadge}${unverifiedBadge}${impactBadge}</div>\n        <div class=\"cve-affected\">${esc(cve.affected)}</div>\n        <div class=\"cve-desc\">${esc(desc)}</div>\n        <div class=\"cve-links\">${links}</div>\n      </div>\n    </div>`;\n  }\n  const st = d.nvd_stats;\n  if (st && st.failed > 0) {\n    html += `<p class=\"no-content\">Arricchimento NVD non riuscito per ${st.failed} CVE (servizio non raggiungibile o rate limit).</p>`;\n  }\n}\nhtml += `</div>`;\n\nhtml += footer;\n\nconst subject = alertCount > 0\n  ? `[CYBER DIGEST] ${today} - ATTENZIONE: ${alertCount === 1 ? '1 prodotto' : alertCount + ' prodotti'} a rischio`\n  : `[CYBER DIGEST] ${today} - Produzione OK`;\n\nreturn [{ json: { html, subject } }];\n"
-      },
-      "id": "2c3077ae-67b9-473f-80a0-cf7e99ff6da2",
-      "name": "Build Email HTML",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        656,
-        448
-      ]
-    },
-    {
+      "name": "Send Empty Email",
+      "type": "n8n-nodes-base.mailjet",
+      "typeVersion": 1,
       "parameters": {
         "fromEmail": "digest@example.com",
         "toEmail": "security@example.com",
-        "subject": "={{ ($json.failedFeeds || []).length === $json.feedsTotal ? 'Cyber digest - ERRORE: nessun feed raggiungibile' : 'Cyber digest - nessuna novità oggi' }}",
-        "text": "=Nessuna nuova notizia trovata nelle ultime ore: tutti gli articoli recenti erano già stati inclusi nei digest precedenti.{{ ($json.failedFeeds || []).length ? '\\n\\nATTENZIONE - feed non raggiungibili (' + $json.failedFeeds.length + '/' + $json.feedsTotal + '): ' + $json.failedFeeds.join(', ') : '' }}",
+        "subject": "={{ $('Config').first().json.subjectPrefix + ' ' + $json.periodLabel + ($json.allFailed ? ' - ERRORE: nessuna fonte raggiungibile' : ' - nessuna novità') }}",
+        "text": "=Nessun nuovo articolo nel periodo.{{ $json.failedFeeds.length ? '\\nFonti non raggiungibili: ' + $json.failedFeeds.join(', ') : '' }}",
         "additionalFields": {}
       },
-      "type": "n8n-nodes-base.mailjet",
-      "typeVersion": 1,
-      "position": [
-        -320,
-        208
-      ],
-      "id": "ed7f8f3b-f921-485e-8f5f-28278506a744",
-      "name": "Send Empty Email",
-      "retryOnFail": true,
       "credentials": {
         "mailjetEmailApi": {
           "id": "REPLACE_ME",
           "name": "REPLACE_ME"
         }
-      }
+      },
+      "retryOnFail": true,
+      "id": "3be14888-3dc0-5cff-b7fe-0b25c84e54b6",
+      "position": [
+        1760,
+        460
+      ]
     },
     {
+      "name": "Tutte le fonti KO?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "081e30cf-b691-5dd4-b3b2-8e1eac7a0b58",
+              "leftValue": "={{ $('Select Articles').first().json.allFailed === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "087586a0-a04b-5107-8de9-693fd8ba9322",
+      "position": [
+        1980,
+        460
+      ]
+    },
+    {
+      "name": "Errore: nessuna fonte",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "parameters": {
+        "errorMessage": "Nessuna fonte raggiungibile"
+      },
+      "id": "40612cc6-e82d-5285-b7a5-dc1ef41ebc85",
+      "position": [
+        2200,
+        460
+      ]
+    },
+    {
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Prompt per il modello: stesso testo di cyber_digest/prompts.py.\n// Produce il corpo della richiesta per /chat/completions (nodo \"Call LLM\").\nconst cfg = $('Config').first().json;\nconst sel = $json;\nconst { mode, maxNews, maxCves } = cfg;\n\nconst IMPACT_RULES = `REGOLE DI VALUTAZIONE DELL'IMPATTO:\n- Considera impattato un prodotto anche quando la vulnerabilità colpisce il suo runtime o componente sottostante (i termini tra parentesi includono questi componenti, es. Python per Django, runc/containerd per Docker, Chromium per Chrome).\n- Segna safe=false solo se un articolo cita esplicitamente il prodotto o uno dei suoi termini; non estendere notizie generiche (es. \"bug nei motori SQL\") a più prodotti senza un riferimento specifico.\n- NON sono vulnerabilità: disservizi/outage, notizie generiche di settore, breach interni del fornitore senza una falla o un'azione richiesta ai clienti. In questi casi safe=true.\n- Coerenza: se un prodotto compare in impacted_products di una CVE o di una notizia, deve avere safe=false in production_status.\n- Riporta solo ID CVE presenti testualmente negli articoli; se non c'è un ID lascia cve_ids vuoto, non inventarlo.\n- Per ogni prodotto con safe=false compila source_url con l'URL dell'articolo che lo cita e, nella note, il componente coinvolto e le condizioni di applicabilità (es. \"solo host AMD con nested virtualization\").`;\n\nconst FORMAT_RULES = 'FORMATO RISPOSTA: rispondi ESCLUSIVAMENTE con un oggetto JSON valido, senza markdown, senza backtick, senza testo prima o dopo. Nelle stringhe non usare doppi apici non escapati né a capo letterali.';\n\nconst productList = cfg.watchlist.map(p => {\n  const kw = (p.keywords || []).join(', ');\n  return `- ${p.name}` + (kw ? ` (termini e componenti: ${kw})` : '');\n}).join('\\n');\n\nconst schema = {};\nif (mode === 'weekly') schema.executive_summary = '<5-6 righe>';\nschema.top_news = [{\n  rank: 1, title: '<titolo>', source: '<fonte>', url: \"<url dell'articolo>\", summary: '<riassunto>',\n  production_impact: false, impacted_products: [],\n}];\nschema.cves = [{\n  id: 'CVE-XXXX-XXXXX', affected: '<software/sistema>', severity: 'Critica|Alta|Media|Bassa',\n  description: '<descrizione breve, massimo 2 righe>', production_impact: false, impacted_products: [],\n}];\nif (mode === 'weekly') schema.weekly_trends = [{ title: '<trend>', description: '<2-3 righe>' }];\nschema.production_status = [{ product: '<nome esatto dalla lista>', safe: true, cve_ids: [], note: '', source_url: '' }];\n\nlet intro, tasks;\nif (mode === 'weekly') {\n  intro = `Sei un analista di cybersecurity senior. Hai ${sel.count} articoli della settimana (${sel.periodLabel}). Produci un DIGEST SETTIMANALE in italiano.`;\n  tasks = `COMPITI:\n1. executive_summary: panoramica della settimana (5-6 righe): gravità complessiva, campagne e trend rilevanti.\n2. top_news: le ${maxNews} notizie più significative, riassunto di 3-4 righe ciascuna, ordinate per impatto.\n3. cves: solo CVE di gravità Critica o Alta citate negli articoli, MASSIMO ${maxCves}. Priorità a quelle che impattano i prodotti in produzione e a quelle sfruttate attivamente.\n4. weekly_trends: 3-5 trend (tipologie di attacco, settori colpiti, famiglie di malware).\n5. production_status: valuta OGNI prodotto della lista.`;\n} else {\n  intro = `Sei un analista di cybersecurity senior. Hai ${sel.count} articoli pubblicati nelle ultime ore (oggi: ${sel.periodLabel}). Produci un DIGEST GIORNALIERO in italiano.`;\n  tasks = `COMPITI:\n1. top_news: fino a ${maxNews} notizie più rilevanti, riassunto di 2-3 righe ciascuna, ordinate per urgenza.\n2. cves: le CVE citate negli articoli, MASSIMO ${maxCves}. Priorità: (a) impatto sui prodotti in produzione, (b) sfruttate attivamente o in KEV CISA, (c) Critiche e Alte.\n3. production_status: valuta OGNI prodotto della lista.`;\n}\n\nconst prompt = `${intro}\n\n${tasks}\n\nPRODOTTI IN PRODUZIONE DA MONITORARE:\n${productList}\n\n${IMPACT_RULES}\n\nVINCOLI DI LUNGHEZZA: resta sotto ~6000 token. production_status: note di massimo 1 riga; se safe=true lascia note, cve_ids e source_url vuoti.\n\n${FORMAT_RULES}\nStruttura:\n${JSON.stringify(schema, null, 2)}\n\nARTICOLI:\n${sel.articlesText}`;\n\nconst llm = cfg.llm;\nconst requestBody = {\n  model: llm.model,\n  messages: [{ role: 'user', content: prompt }],\n  temperature: llm.temperature,\n  max_tokens: llm.maxTokens,\n  ...(llm.jsonMode ? { response_format: { type: 'json_object' } } : {}),\n  ...(llm.extraBody || {}),\n};\n\nreturn [{ json: { requestBody, promptChars: prompt.length } }];\n"
+      },
+      "id": "e7d20606-004b-5622-aa54-b5e4e18d32e4",
+      "position": [
+        1760,
+        200
+      ]
+    },
+    {
+      "name": "Call LLM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.llm.baseUrl.replace(/\\/+$/, '') + '/chat/completions' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.requestBody) }}",
+        "options": {
+          "timeout": "={{ $('Config').first().json.llm.timeoutSeconds * 1000 }}"
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "REPLACE_ME"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "id": "eb6c46da-4fa8-534c-897e-311432fc5b1c",
+      "position": [
+        1980,
+        200
+      ]
+    },
+    {
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Risposta del modello -> digest verificato. Porting di cyber_digest/llm.py (extract_json)\n// e di cyber_digest/verify.py (postprocess): il codice non si fida del giudizio del modello.\n//   1. CVE: deduplica e segna quelle il cui ID non compare negli articoli.\n//   2. Coerenza: un prodotto citato come impattato da CVE o notizie diventa \"a rischio\".\n//   3. Conferma: \"a rischio\" solo se un articolo cita davvero il prodotto (o un suo componente).\n//   4. Senza CVE (outage, PoC generici, breach del fornitore) -> \"da verificare\".\nconst cfg = $('Config').first().json;\nconst sel = $('Select Articles').first().json;\nconst articles = sel.articles || [];\nconst res = $json;\n\n// --- Token consumati e costo (dati restituiti dal provider) ---\nlet llmUsage = null;\nif (res.usage) {\n  const u = res.usage;\n  llmUsage = {\n    input: Number(u.prompt_tokens) || 0,\n    output: Number(u.completion_tokens) || 0,\n    reasoning: Number((u.completion_tokens_details || {}).reasoning_tokens) || 0,\n  };\n  const { priceInputPerMtok: pin, priceOutputPerMtok: pout, priceCurrency } = cfg.llm;\n  if (pin != null && pout != null) {\n    llmUsage.cost = Math.round((llmUsage.input * pin + llmUsage.output * pout) / 1e6 * 1e4) / 1e4;\n    llmUsage.currency = priceCurrency;\n  }\n}\n\nconst base = {\n  periodLabel: sel.periodLabel, articles, failedFeeds: sel.failedFeeds || [], feedsTotal: sel.feedsTotal,\n  llm_usage: llmUsage,\n};\nconst fail = (reason, raw = '') => [{\n  json: { ...base, parse_error: true, error: reason, error_raw: String(raw || '').slice(-800) },\n}];\n\n// --- Estrazione del JSON (tollera <think>, backtick e testo extra) ---\nif (res.error) {\n  const detail = typeof res.error === 'string' ? res.error : (res.error.message || JSON.stringify(res.error));\n  return fail(`Errore di chiamata al modello: ${detail}`);\n}\nconst choice = (res.choices || [])[0] || {};\nconst text = (choice.message || {}).content || '';\nconst truncated = choice.finish_reason === 'length' ? `, troncata al limite di ${cfg.llm.maxTokens} token` : '';\nlet cleaned = text.replace(/<think>[\\s\\S]*?<\\/think>/gi, '');\nconst openThink = cleaned.toLowerCase().indexOf('<think>'); // ragionamento non chiuso\nif (openThink !== -1) cleaned = cleaned.slice(0, openThink);\ncleaned = cleaned.replace(/```(?:json)?/gi, '').trim();\nconst start = cleaned.indexOf('{');\nconst end = cleaned.lastIndexOf('}');\nif (start === -1 || end <= start) {\n  return fail(`Nessun oggetto JSON nella risposta (${text.length} caratteri${truncated || ', probabile troncamento'})`, text);\n}\nlet digest;\ntry {\n  digest = JSON.parse(cleaned.slice(start, end + 1));\n} catch (e) {\n  return fail(`JSON non valido: ${e.message} (${text.length} caratteri${truncated || ', probabile troncamento'})`, text);\n}\nif (!digest || typeof digest !== 'object' || Array.isArray(digest)) {\n  return fail('La risposta JSON non è un oggetto', text);\n}\n\n// --- Controlli deterministici ---\nconst norm = (v) => String(v ?? '').trim().toLowerCase();\nconst asList = (v) => (Array.isArray(v) ? v : []);\nconst isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);\nconst escRe = (s) => s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\nconst artText = (a) => `${a.title} ${a.summary}`;\nconst mentions = (txt, product) => [product.name, ...(product.keywords || [])].some((term) => {\n  const t = norm(term);\n  return t && new RegExp(`(^|[^a-z0-9])${escRe(t)}([^a-z0-9]|$)`, 'i').test(txt);\n});\n// prima corrispondenza esatta del nome normalizzato, poi per sottostringa\nconst findByName = (map, name) => {\n  const key = norm(name);\n  if (map.has(key)) return map.get(key);\n  for (const [k, v] of map) if (key && (key.includes(k) || k.includes(key))) return v;\n  return null;\n};\n\ndigest.top_news = asList(digest.top_news).filter(isObj);\nfor (const n of digest.top_news) {\n  n.production_impact = n.production_impact === true;\n  n.impacted_products = asList(n.impacted_products);\n}\ndigest.weekly_trends = asList(digest.weekly_trends).filter(isObj);\n\n// 1) CVE: normalizzazione, deduplica, presenza nelle fonti\nconst sourceText = articles.map(artText).join(' ').toUpperCase();\nconst cves = [];\nconst seenIds = new Set();\nfor (const cve of asList(digest.cves)) {\n  if (!isObj(cve) || !cve.id) continue;\n  const id = String(cve.id).trim().toUpperCase();\n  if (seenIds.has(id)) continue;\n  seenIds.add(id);\n  cve.id = id;\n  cve.valid_id = /^CVE-\\d{4}-\\d{4,}$/.test(id);\n  cve.in_sources = sourceText.includes(id);\n  cve.impacted_products = asList(cve.impacted_products);\n  cve.production_impact = cve.production_impact === true;\n  cves.push(cve);\n}\ndigest.cves = cves;\n\n// production_status: un elemento per ogni prodotto della watchlist, con il nome della watchlist\nconst byName = new Map();\nfor (const item of asList(digest.production_status)) {\n  if (isObj(item) && item.product) byName.set(norm(item.product), item);\n}\nconst status = cfg.watchlist.map((product) => {\n  const item = findByName(byName, product.name) || {};\n  return {\n    product: product.name,\n    safe: item.safe !== false,\n    cve_ids: asList(item.cve_ids).filter(Boolean).map((x) => String(x).trim().toUpperCase()),\n    note: String(item.note || ''),\n    source_url: String(item.source_url || ''),\n    auto_flagged: false,\n  };\n});\nconst statusByName = new Map(status.map((s) => [norm(s.product), s]));\n\n// 2) Coerenza con CVE e notizie\nconst flag = (names, cveId, note, url) => {\n  for (const name of names || []) {\n    const s = findByName(statusByName, name);\n    if (!s) continue;\n    if (s.safe) {\n      s.safe = false;\n      s.note = note;\n      s.auto_flagged = true;\n    }\n    if (cveId && !s.cve_ids.includes(cveId)) s.cve_ids.push(cveId);\n    if (url && !s.source_url) s.source_url = String(url);\n  }\n};\nfor (const cve of cves) {\n  if (cve.production_impact) {\n    const note = `${cve.affected ?? ''}: ${cve.description ?? ''}`.replace(/^[: ]+|[: ]+$/g, '').slice(0, 180);\n    flag(cve.impacted_products, cve.id, note, null);\n  }\n}\nfor (const n of digest.top_news) {\n  if (n.production_impact) flag(n.impacted_products, null, String(n.title ?? '').slice(0, 180), n.url);\n}\n\n// 3) e 4) Conferma sugli articoli e classificazione finale\nconst OUTAGE_RE = /outage|disservizi|interruzion|downtime|non disponibil/i;\nconst byUrl = new Map(articles.map((a) => [a.link, a]));\nconst products = new Map(cfg.watchlist.map((p) => [norm(p.name), p]));\nfor (const s of status) {\n  if (s.safe) { s.status = 'safe'; continue; }\n  const product = products.get(norm(s.product));\n  const art = byUrl.get(s.source_url);\n  let confirmed = !!(art && mentions(artText(art), product));\n  if (!confirmed && s.cve_ids.length) {\n    confirmed = articles.some((a) => mentions(artText(a), product)\n      && s.cve_ids.some((cid) => artText(a).toUpperCase().includes(cid)));\n  }\n  if (!confirmed) {\n    s.status = 'check'; s.check_reason = 'nessun articolo conferma il coinvolgimento del prodotto';\n  } else if (!s.cve_ids.length && OUTAGE_RE.test(s.note)) {\n    s.status = 'check'; s.check_reason = 'disservizio, non una vulnerabilità';\n  } else if (!s.cve_ids.length) {\n    s.status = 'check'; s.check_reason = 'nessuna CVE associata, valutare manualmente';\n  } else {\n    s.status = 'at_risk';\n  }\n}\nconst order = { at_risk: 0, check: 1, safe: 2 };\nstatus.sort((a, b) => order[a.status] - order[b.status]);\n\nreturn [{\n  json: {\n    ...digest,\n    ...base, // dopo il digest: il modello non può sovrascrivere articoli e fonti\n    parse_error: false,\n    production_status: status,\n    alerts_count: status.filter((s) => s.status === 'at_risk').length,\n    check_count: status.filter((s) => s.status === 'check').length,\n  },\n}];\n"
+      },
+      "id": "01a2f17f-d7e7-584e-a8b1-3a8714454d99",
+      "position": [
+        2200,
+        200
+      ]
+    },
+    {
+      "name": "Enrich CVEs with NVD",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// CVE arricchite con i dati ufficiali NVD (CVSS, descrizione, KEV CISA), poi ordinate.\n// Porting di cyber_digest/nvd.py e di verify.sort_cves: la gravità NVD prevale sulla stima del modello.\nconst cfg = $('Config').first().json;\nconst digest = $json;\nif (digest.parse_error) return [{ json: digest }];\n\nconst cves = digest.cves || [];\nconst sevFromScore = (s) => (s >= 9 ? 'Critica' : s >= 7 ? 'Alta' : s >= 4 ? 'Media' : 'Bassa');\nlet stats = null;\n\nif (cfg.nvd.enabled && cves.length) {\n  stats = { ok: 0, not_found: 0, failed: 0 };\n  const apiKey = cfg.nvd.apiKey;\n  const delayMs = apiKey ? 700 : 6500; // senza chiave NVD consente ~5 richieste ogni 30 secondi\n  const headers = { 'User-Agent': 'Mozilla/5.0 (compatible; n8n-cyber-digest/1.1)' };\n  if (apiKey) headers.apiKey = apiKey;\n  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));\n  let first = true;\n  let consecutiveFailures = 0;\n\n  for (const cve of cves) {\n    if (!cve.valid_id) continue;\n    if (consecutiveFailures >= 3) { stats.failed++; continue; } // NVD irraggiungibile: inutile insistere\n    if (!first) await sleep(delayMs);\n    first = false;\n    let vulns;\n    try {\n      const data = await this.helpers.httpRequest({\n        url: `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(cve.id)}`,\n        headers, json: true, timeout: 20000,\n      });\n      vulns = (data && data.vulnerabilities) || [];\n    } catch (e) {\n      stats.failed++;\n      consecutiveFailures++;\n      continue;\n    }\n    consecutiveFailures = 0;\n    if (!vulns.length) { cve.nvd_found = false; stats.not_found++; continue; }\n    const data = vulns[0].cve || {};\n    const m = data.metrics || {};\n    const metric = ['cvssMetricV40', 'cvssMetricV31', 'cvssMetricV30', 'cvssMetricV2']\n      .map((k) => (m[k] || [])[0]).find(Boolean);\n    const cvss = metric && metric.cvssData;\n    cve.nvd_found = true;\n    cve.nvd_kev = !!data.cisaExploitAdd;\n    cve.nvd_description = ((data.descriptions || []).find((d) => d.lang === 'en') || {}).value || '';\n    if (cvss && cvss.baseScore != null) {\n      cve.nvd_score = Number(cvss.baseScore);\n      cve.nvd_vector = cvss.vectorString;\n      cve.severity = sevFromScore(cve.nvd_score);\n    }\n    stats.ok++;\n  }\n}\n\n// Ordine: impatto sui prodotti, KEV CISA, punteggio CVSS, gravità, ID non verificati in fondo\nconst SEV = { Critica: 0, Alta: 1, Media: 2, Bassa: 3 };\nconst key = (c) => [!c.production_impact, !c.nvd_kev, -(c.nvd_score || 0), SEV[c.severity] ?? 9, !c.in_sources].map(Number);\nconst sorted = [...cves].sort((a, b) => {\n  const ka = key(a), kb = key(b);\n  for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];\n  return 0;\n});\n\nreturn [{ json: { ...digest, cves: sorted, nvd_stats: stats } }];\n"
+      },
+      "id": "b4563c1f-a4dc-5ace-8cd4-231278e64060",
+      "position": [
+        2420,
+        200
+      ]
+    },
+    {
+      "name": "Build Email HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Oggetto e HTML dell'email: porting di cyber_digest/templates/digest.html.j2 e della scelta\n// dell'oggetto in cyber_digest/__main__.py. Stili scritti sugli elementi e layout a tabelle,\n// largo al massimo 640px: molti client email (Outlook, Gmail in inoltro) ignorano <style>.\nconst cfg = $('Config').first().json;\nconst d = $json;\nconst error = d.parse_error ? d.error : null;\nconst articles = d.articles || [];\nconst failed = d.failedFeeds || [];\nconst total = d.feedsTotal || cfg.feeds.length;\nconst period = d.periodLabel;\nconst prefix = cfg.subjectPrefix;\n\n// --- Oggetto ---\nlet subject;\nif (error) {\n  subject = `${prefix} ${period} - ERRORE generazione digest AI (verificare manualmente)`;\n} else if (d.alerts_count) {\n  const n = d.alerts_count;\n  subject = `${prefix} ${period} - ATTENZIONE: ${n} ${n === 1 ? 'prodotto' : 'prodotti'} a rischio`;\n} else if (d.check_count) {\n  const n = d.check_count;\n  subject = `${prefix} ${period} - ${n} ${n === 1 ? 'segnalazione' : 'segnalazioni'} da verificare`;\n} else {\n  subject = `${prefix} ${period} - produzione OK`;\n}\n\n// --- Helper ---\nconst esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\nconst safeUrl = (v) => (/^https?:\\/\\//i.test(String(v || '')) ? esc(v) : '#'); // blocca javascript: e simili\nconst SEVERITY_COLORS = { Critica: '#dc2626', Alta: '#ea580c', Media: '#d97706', Bassa: '#16a34a' };\nconst sevColor = (s) => SEVERITY_COLORS[s] || '#6b7280';\nconst FONT = 'font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;';\nconst CARD = 'background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;';\nconst H2 = 'margin:0 0 14px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#64748b;font-weight:700;';\nconst MUTED = 'color:#64748b;font-size:12px;';\nconst TEXT = 'color:#334155;font-size:14px;line-height:1.55;';\nconst LINK = 'color:#1d4ed8;text-decoration:none;';\nconst MONO = 'font-family:SFMono-Regular,Consolas,Menlo,monospace;';\nconst chip = (labelHtml, bg, fg) => `<span style=\"display:inline-block;background:${bg};color:${fg};border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;line-height:16px;white-space:nowrap;\">${labelHtml}</span>`;\nconst section = (inner) => `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"${CARD}margin-bottom:14px;\"><tr><td style=\"padding:20px 24px;\">${inner}</td></tr></table>`;\nconst plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;\n\n// --- Barra di stato ---\nlet tone, headline, subline;\nif (error) {\n  tone = { bg: '#fef2f2', bar: '#dc2626', fg: '#991b1b', icon: '&#x26D4;' };\n  headline = 'Digest non generato';\n  subline = 'Lo stato dei prodotti NON è stato verificato.' + (cfg.mode === 'daily' ? ' Le notizie verranno riproposte nel prossimo digest.' : '');\n} else if (d.alerts_count) {\n  tone = { bg: '#fef2f2', bar: '#dc2626', fg: '#991b1b', icon: '&#x26A0;&#xFE0F;' };\n  headline = plural(d.alerts_count, 'prodotto a rischio', 'prodotti a rischio');\n  subline = 'Vulnerabilità con CVE confermate dagli articoli: valutare la patch.';\n} else if (d.check_count) {\n  tone = { bg: '#fffbeb', bar: '#d97706', fg: '#92400e', icon: '&#x1F50D;' };\n  headline = plural(d.check_count, 'segnalazione da verificare', 'segnalazioni da verificare');\n  subline = 'Nessuna vulnerabilità confermata, ma qualcosa merita un controllo manuale.';\n} else {\n  tone = { bg: '#f0fdf4', bar: '#16a34a', fg: '#166534', icon: '&#x2705;' };\n  headline = 'Produzione OK';\n  subline = 'Nessuna vulnerabilità confermata sui prodotti monitorati.';\n}\n\nconst cves = d.cves || [];\nconst news = [...(d.top_news || [])].sort((a, b) => Number(!!b.production_impact) - Number(!!a.production_impact));\nconst preheader = error\n  ? 'Digest AI non generato: verificare manualmente.'\n  : `${headline} · ${cves.length} CVE · ${news.length} notizie · ${articles.length} articoli analizzati`;\n\nconst rows = [];\n\n// Intestazione e stato\nrows.push(`<tr><td style=\"background:#0f172a;border-radius:12px 12px 0 0;padding:26px 28px 22px;\">\n  <div style=\"color:#94a3b8;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;\">&#x1F6E1;&#xFE0F; ${esc(cfg.title)}</div>\n  <div style=\"color:#ffffff;font-size:24px;font-weight:700;margin-top:6px;\">${esc(period)}</div>\n  <div style=\"color:#cbd5e1;font-size:13px;margin-top:4px;\">${articles.length} articoli analizzati &middot; ${total - failed.length}/${total} fonti raggiungibili</div>\n</td></tr>`);\nrows.push(`<tr><td style=\"background:${tone.bg};border-left:6px solid ${tone.bar};padding:18px 24px;\">\n  <div style=\"color:${tone.fg};font-size:19px;font-weight:700;\">${tone.icon} ${esc(headline)}</div>\n  <div style=\"color:${tone.fg};font-size:13px;margin-top:3px;opacity:.9;\">${esc(subline)}</div>\n</td></tr>`);\n\nif (!error) {\n  const kpis = [\n    [d.alerts_count, 'a rischio', d.alerts_count ? '#dc2626' : '#94a3b8'],\n    [d.check_count, 'da verificare', d.check_count ? '#d97706' : '#94a3b8'],\n    [cves.length, 'CVE', '#0f172a'],\n    [news.length, 'notizie', '#0f172a'],\n  ].map(([value, label, color]) => `<td align=\"center\" width=\"25%\" style=\"padding:12px 4px;\">\n      <div style=\"font-size:26px;font-weight:800;color:${color};line-height:1;\">${value}</div>\n      <div style=\"${MUTED}margin-top:5px;text-transform:uppercase;letter-spacing:.05em;font-size:10px;font-weight:700;\">${label}</div>\n    </td>`).join('');\n  rows.push(`<tr><td style=\"background:#ffffff;padding:6px 12px;border-bottom:1px solid #e2e8f0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>${kpis}</tr></table></td></tr>`);\n}\nif (failed.length) {\n  rows.push(`<tr><td style=\"background:#fffbeb;padding:10px 24px;color:#92400e;font-size:12px;border-bottom:1px solid #fde68a;\">Fonti non raggiungibili (${failed.length}/${total}): ${esc(failed.join(', '))}</td></tr>`);\n}\n\n// Sezioni\nconst body = [];\nif (error) {\n  body.push(section(`<div style=\"${H2}\">Dettaglio errore</div>\n  <div style=\"${TEXT}\">${esc(error)}</div>\n  ${d.error_raw ? `<pre style=\"white-space:pre-wrap;font-size:11px;background:#f1f5f9;padding:10px;border-radius:6px;color:#334155;${MONO}\">${esc(d.error_raw)}</pre>` : ''}`));\n  const list = articles.slice(0, 80).map((a) => `<div style=\"font-size:13px;line-height:1.5;margin-bottom:6px;\"><span style=\"${MUTED}\">${esc(a.source)}</span> &middot; <a href=\"${safeUrl(a.link)}\" style=\"${LINK}\">${esc(a.title)}</a></div>`).join('');\n  body.push(section(`<div style=\"${H2}\">&#x1F4F0; Articoli raccolti (${articles.length})</div>${list || `<div style=\"${MUTED}font-style:italic;\">Nessun articolo.</div>`}`));\n} else {\n  if (d.executive_summary) {\n    body.push(section(`<div style=\"${H2}\">&#x1F4CB; Executive summary</div><div style=\"${TEXT}font-size:15px;line-height:1.65;\">${esc(d.executive_summary)}</div>`));\n  }\n\n  // Prodotti: in evidenza solo quelli da guardare, gli altri in una riga compatta\n  const status = d.production_status || [];\n  const flagged = status.filter((p) => p.status !== 'safe');\n  const safe = status.filter((p) => p.status === 'safe');\n  let products = `<div style=\"${H2}\">&#x1F3ED; Prodotti in produzione</div>`;\n  for (const p of flagged) {\n    const risk = p.status === 'at_risk';\n    products += `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin-bottom:10px;background:${risk ? '#fef2f2' : '#fffbeb'};border-left:4px solid ${risk ? '#dc2626' : '#d97706'};border-radius:6px;\"><tr><td style=\"padding:12px 16px;\">\n    <div style=\"font-size:15px;font-weight:700;color:#0f172a;\">${esc(p.product)} ${risk ? chip('A RISCHIO', '#dc2626', '#ffffff') : chip('DA VERIFICARE', '#d97706', '#ffffff')}</div>\n    ${p.note ? `<div style=\"${TEXT}font-size:13px;margin-top:5px;\">${esc(p.note)}</div>` : ''}\n    ${(p.cve_ids || []).length ? `<div style=\"margin-top:7px;\">${p.cve_ids.map((cid) => `<span style=\"display:inline-block;${MONO}font-size:12px;background:#ffffff;border:1px solid #e2e8f0;border-radius:4px;padding:1px 6px;margin:0 4px 4px 0;color:#0f172a;\">${esc(cid)}</span>`).join('')}</div>` : ''}\n    ${risk ? '' : `<div style=\"${MUTED}margin-top:6px;font-style:italic;\">Perché da verificare: ${esc(p.check_reason)}</div>`}\n    ${p.source_url ? `<div style=\"margin-top:6px;font-size:12px;\"><a href=\"${safeUrl(p.source_url)}\" style=\"${LINK}\">Fonte &rarr;</a></div>` : ''}\n  </td></tr></table>`;\n  }\n  if (safe.length) {\n    products += `<div style=\"${MUTED}margin:${flagged.length ? '6px' : '0'} 0 8px;\">&#x2705; Nessuna segnalazione (${safe.length}):</div>\n  <div style=\"line-height:26px;\">${safe.map((p) => chip(esc(p.product), '#f0fdf4', '#166534')).join(' ')}</div>`;\n  }\n  body.push(section(products));\n\n  // CVE\n  let cveHtml = `<div style=\"${H2}\">&#x1F6A8; CVE (${cves.length})</div>`;\n  cves.forEach((c, i) => {\n    const pad = i === 0 ? '0' : '14px';\n    const color = sevColor(c.severity);\n    cveHtml += `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"${i < cves.length - 1 ? 'border-bottom:1px solid #f1f5f9;' : ''}\"><tr>\n    <td width=\"78\" valign=\"top\" style=\"padding:${pad} 0 14px;\">\n      <div style=\"background:${color};color:#ffffff;border-radius:6px;text-align:center;padding:6px 4px;\">\n        <div style=\"font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;\">${esc(c.severity || 'N/D')}</div>\n        ${c.nvd_score != null ? `<div style=\"font-size:17px;font-weight:800;line-height:1.1;\">${esc(c.nvd_score)}</div>` : ''}\n      </div>\n    </td>\n    <td valign=\"top\" style=\"padding:${pad} 0 14px 14px;\">\n      <div><span style=\"${MONO}font-weight:700;font-size:14px;color:#0f172a;\">${esc(c.id)}</span>\n        ${c.nvd_kev ? chip('SFRUTTATA · KEV CISA', '#7f1d1d', '#ffffff') : ''}\n        ${c.production_impact ? chip('&#x26A0;&#xFE0F; ' + esc((c.impacted_products || []).join(', ')), '#fee2e2', '#991b1b') : ''}\n        ${!c.in_sources ? chip('ID DA VERIFICARE', '#e2e8f0', '#334155') : ''}</div>\n      ${c.affected ? `<div style=\"${MUTED}margin-top:3px;font-weight:600;\">${esc(c.affected)}</div>` : ''}\n      <div style=\"${TEXT}font-size:13px;margin-top:4px;\">${esc(c.description || c.nvd_description)}</div>\n      ${c.valid_id ? `<div style=\"margin-top:6px;font-size:12px;\"><a href=\"https://nvd.nist.gov/vuln/detail/${esc(c.id)}\" style=\"${LINK}\">NVD &rarr;</a>&nbsp;&nbsp;&nbsp;<a href=\"https://www.cve.org/CVERecord?id=${esc(c.id)}\" style=\"${LINK}\">CVE.org &rarr;</a></div>` : ''}\n    </td>\n  </tr></table>`;\n  });\n  if (!cves.length) cveHtml += `<div style=\"${MUTED}font-style:italic;font-size:14px;\">Nessuna CVE rilevante.</div>`;\n  if (d.nvd_stats && d.nvd_stats.failed) cveHtml += `<div style=\"${MUTED}font-style:italic;margin-top:8px;\">Arricchimento NVD non riuscito per ${d.nvd_stats.failed} CVE.</div>`;\n  body.push(section(cveHtml));\n\n  // Notizie\n  let newsHtml = `<div style=\"${H2}\">&#x1F4F0; Notizie principali (${news.length})</div>`;\n  news.forEach((n, i) => {\n    newsHtml += `<div style=\"padding:${i === 0 ? '0' : '14px'} 0 14px;${i < news.length - 1 ? 'border-bottom:1px solid #f1f5f9;' : ''}\">\n    <div style=\"font-size:15px;font-weight:700;line-height:1.35;\"><a href=\"${safeUrl(n.url)}\" style=\"color:#0f172a;text-decoration:none;\">${esc(n.title)}</a></div>\n    <div style=\"margin-top:4px;\"><span style=\"${MUTED}font-weight:600;\">${esc(n.source)}</span>\n      ${n.production_impact ? '&nbsp;' + chip('&#x26A0;&#xFE0F; ' + esc((n.impacted_products || []).join(', ')), '#fee2e2', '#991b1b') : ''}</div>\n    <div style=\"${TEXT}margin-top:6px;\">${esc(n.summary)}</div>\n  </div>`;\n  });\n  if (!news.length) newsHtml += `<div style=\"${MUTED}font-style:italic;font-size:14px;\">Nessuna notizia rilevante.</div>`;\n  body.push(section(newsHtml));\n\n  if ((d.weekly_trends || []).length) {\n    body.push(section(`<div style=\"${H2}\">&#x1F4C8; Trend della settimana</div>` + d.weekly_trends.map((t) => `<div style=\"border-left:3px solid #6366f1;padding:2px 0 2px 14px;margin-bottom:14px;\">\n    <div style=\"font-size:14px;font-weight:700;color:#0f172a;\">${esc(t.title)}</div>\n    <div style=\"${TEXT}font-size:13px;margin-top:3px;\">${esc(t.description)}</div>\n  </div>`).join('')));\n  }\n}\nrows.push(`<tr><td style=\"padding:16px 0 0;\">${body.join('\\n')}</td></tr>`);\n\n// Piè di pagina\nconst generatedAt = new Date().toLocaleString('it-IT', {\n  timeZone: cfg.timezone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',\n}).replace(',', '');\nrows.push(`<tr><td align=\"center\" style=\"padding:8px 20px 4px;color:#94a3b8;font-size:11px;line-height:1.6;\">\n  Generato da cyber-digest (n8n) il ${esc(generatedAt)} &middot; modello ${esc(cfg.llm.model)}<br>\n  Fonti: ${esc(cfg.feeds.map((f) => f.source).join(' · '))}\n</td></tr>`);\n\nconst html = `<!DOCTYPE html>\n<html lang=\"it\"><head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light\">\n<meta name=\"supported-color-schemes\" content=\"light\">\n<title>${esc(subject)}</title>\n</head>\n<body style=\"margin:0;padding:0;background:#eef2f7;${FONT}\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;\">${esc(preheader)}</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:#eef2f7;\">\n<tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"640\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:640px;\">\n${rows.join('\\n')}\n</table>\n</td></tr>\n</table>\n</body></html>`;\n\nreturn [{ json: { subject, html, parse_error: !!error, alerts_count: d.alerts_count || 0, check_count: d.check_count || 0, llm_usage: d.llm_usage } }];\n"
+      },
+      "id": "805c0637-1f9b-5fb1-8b01-670640dc831a",
+      "position": [
+        2640,
+        200
+      ]
+    },
+    {
+      "name": "Send Digest Email",
+      "type": "n8n-nodes-base.mailjet",
+      "typeVersion": 1,
       "parameters": {
         "fromEmail": "digest@example.com",
         "toEmail": "security@example.com",
@@ -296,34 +339,94 @@
         "html": "={{ $json.html }}",
         "additionalFields": {}
       },
-      "type": "n8n-nodes-base.mailjet",
-      "typeVersion": 1,
-      "position": [
-        896,
-        448
-      ],
-      "id": "468e3731-bb88-4cab-8cff-0a516a0b63a4",
-      "name": "Send Digest Email",
-      "retryOnFail": true,
       "credentials": {
         "mailjetEmailApi": {
           "id": "REPLACE_ME",
           "name": "REPLACE_ME"
         }
-      }
+      },
+      "retryOnFail": true,
+      "id": "292f7c8c-433c-5c1b-b994-fd1d4223fa28",
+      "position": [
+        2860,
+        200
+      ]
     },
     {
+      "name": "Digest non generato?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
       "parameters": {
-        "jsCode": "// Marca come \"visti\" gli URL solo dopo l'invio riuscito dell'email e se il digest AI è valido.\n// Così, in caso di errore, le notizie vengono riproposte al run successivo.\nconst parsed = $('Parse AI Response').first().json;\nif (parsed.parse_error) {\n  return [{ json: { marked: 0, reason: 'parse_error: URL non marcati, verranno riproposti' } }];\n}\nconst urls = $('Dedup & Aggregate').first().json.newUrls || [];\nconst staticData = $getWorkflowStaticData('global');\nif (!staticData.seenUrls) staticData.seenUrls = {};\nconst now = Date.now();\nfor (const u of urls) staticData.seenUrls[u] = now;\nreturn [{ json: { marked: urls.length, totalSeen: Object.keys(staticData.seenUrls).length } }];\n"
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "33c71e02-6193-5815-ac2c-4970190b5aa1",
+              "leftValue": "={{ $('Build Email HTML').first().json.parse_error === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
       },
-      "id": "7e1d2c44-5b1a-4f0e-9a51-0c2b8e6d4f11",
+      "id": "4101f9e2-41bc-58e6-810d-d47e174d6e54",
+      "position": [
+        3080,
+        200
+      ]
+    },
+    {
+      "name": "Errore: digest non generato",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "parameters": {
+        "errorMessage": "Digest AI non generato: inviata l'email di errore, verificare manualmente"
+      },
+      "id": "dfc39427-e4f5-5870-b602-9a9ebced9253",
+      "position": [
+        3300,
+        100
+      ]
+    },
+    {
       "name": "Mark Seen URLs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Marca come \"visti\" gli URL solo dopo l'invio riuscito dell'email e se il digest AI è valido:\n// in caso di errore le notizie vengono riproposte al giro successivo.\n// NB: n8n salva questi dati solo nelle esecuzioni del workflow attivo, non in quelle manuali.\nconst cfg = $('Config').first().json;\nconst parsed = $('Parse AI Response').first().json;\nif (!cfg.dedup) return [{ json: { marked: 0, reason: 'deduplica disattivata' } }];\nif (parsed.parse_error) return [{ json: { marked: 0, reason: 'digest non generato: URL non marcati' } }];\nconst urls = $('Select Articles').first().json.newUrls || [];\nconst staticData = $getWorkflowStaticData('global');\nif (!staticData.seenUrls) staticData.seenUrls = {};\nconst now = Date.now();\nfor (const u of urls) staticData.seenUrls[u] = now;\nreturn [{ json: { marked: urls.length, totalSeen: Object.keys(staticData.seenUrls).length } }];\n"
+      },
+      "id": "4cad451b-2b8a-5057-9c8c-e122a4b40c6a",
       "position": [
-        1136,
-        448
+        3300,
+        300
       ]
+    },
+    {
+      "id": "b97e768d-7f46-5f34-a04a-46d9e3afd997",
+      "name": "Istruzioni",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -120
+      ],
+      "parameters": {
+        "content": "## cyber-digest (daily)\nPorting della versione Python (cartella principale del repository).\n\n**Da configurare**\n1. Nodo **Config**: prodotti (watchlist), fonti, modello e limiti.\n2. Nodo **Call LLM**: credenziale *Header Auth* con\n   nome `Authorization` e valore `Bearer <chiave API>`.\n3. Nodi **Send …**: credenziale Mailjet, mittente (verificato\n   in Mailjet) e destinatari.\n\nToken e costo di ogni chiamata: campo `llm_usage` nell'output\ndi *Parse AI Response*. Un errore ferma l'esecuzione con\n*Stop and Error*: collega un Error Workflow per le notifiche.",
+        "height": 340,
+        "width": 460
+      }
     }
   ],
   "pinData": {},
@@ -332,14 +435,14 @@
       "main": [
         [
           {
-            "node": "Set Feed List",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Set Feed List": {
+    "Config": {
       "main": [
         [
           {
@@ -387,25 +490,36 @@
       "main": [
         [
           {
-            "node": "Dedup & Aggregate",
+            "node": "Select Articles",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Dedup & Aggregate": {
+    "Select Articles": {
       "main": [
         [
           {
-            "node": "Articoli trovati?",
+            "node": "Nessun articolo?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Articoli trovati?": {
+    "Esegui ora": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nessun articolo?": {
       "main": [
         [
           {
@@ -416,25 +530,47 @@
         ],
         [
           {
-            "node": "Build System Prompt",
+            "node": "Build Prompt",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Build System Prompt": {
+    "Send Empty Email": {
       "main": [
         [
           {
-            "node": "Basic LLM Chain",
+            "node": "Tutte le fonti KO?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Basic LLM Chain": {
+    "Tutte le fonti KO?": {
+      "main": [
+        [
+          {
+            "node": "Errore: nessuna fonte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Call LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call LLM": {
       "main": [
         [
           {
@@ -482,19 +618,26 @@
       "main": [
         [
           {
-            "node": "Mark Seen URLs",
+            "node": "Digest non generato?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "AWS Bedrock Chat Model": {
-      "ai_languageModel": [
+    "Digest non generato?": {
+      "main": [
         [
           {
-            "node": "Basic LLM Chain",
-            "type": "ai_languageModel",
+            "node": "Errore: digest non generato",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Seen URLs",
+            "type": "main",
             "index": 0
           }
         ]
@@ -504,11 +647,7 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate",
-    "timezone": "Europe/Rome",
-    "timeSavedMode": "fixed",
-    "callerPolicy": "workflowsFromSameOwner",
-    "availableInMCP": false
+    "timezone": "Europe/Rome"
   },
   "tags": []
 }
