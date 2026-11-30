@@ -111,6 +111,9 @@ def run(mode: str, cfg: dict, dry_run: bool, output: Path | None, use_nvd: bool)
     elif digest["alerts_count"]:
         n = digest["alerts_count"]
         subject = f"{prefix} {period} - ATTENZIONE: {n} {'prodotto' if n == 1 else 'prodotti'} a rischio"
+    elif digest["check_count"]:
+        n = digest["check_count"]
+        subject = f"{prefix} {period} - {n} {'segnalazione' if n == 1 else 'segnalazioni'} da verificare"
     else:
         subject = f"{prefix} {period} - produzione OK"
     html = render.render_html(subject=subject, digest=digest or {}, error=error, error_raw=error_raw,
