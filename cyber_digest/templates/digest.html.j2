@@ -1,131 +1,192 @@
+{#- Stili scritti direttamente sugli elementi: molti client email (Outlook, Gmail
+    in inoltro) ignorano il blocco <style>. Layout a tabelle, largo al massimo 640px. -#}
+{%- set font = "font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;" -%}
+{%- set card = "background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;" -%}
+{%- set h2 = "margin:0 0 14px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#64748b;font-weight:700;" -%}
+{%- set muted = "color:#64748b;font-size:12px;" -%}
+{%- set text = "color:#334155;font-size:14px;line-height:1.55;" -%}
+{%- set link = "color:#1d4ed8;text-decoration:none;" -%}
+{%- set mono = "font-family:SFMono-Regular,Consolas,Menlo,monospace;" -%}
+{%- macro chip(label, bg, fg) -%}
+<span style="display:inline-block;background:{{ bg }};color:{{ fg }};border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;line-height:16px;white-space:nowrap;">{{ label }}</span>
+{%- endmacro -%}
+{%- if error -%}
+  {%- set tone = {"bg": "#fef2f2", "bar": "#dc2626", "fg": "#991b1b", "icon": "&#x26D4;"} -%}
+  {%- set headline = "Digest non generato" -%}
+  {%- set subline = "Lo stato dei prodotti NON è stato verificato." ~ (" Le notizie verranno riproposte nel prossimo digest." if mode == "daily" else "") -%}
+{%- elif digest.alerts_count -%}
+  {%- set tone = {"bg": "#fef2f2", "bar": "#dc2626", "fg": "#991b1b", "icon": "&#x26A0;&#xFE0F;"} -%}
+  {%- set headline = digest.alerts_count ~ (" prodotto a rischio" if digest.alerts_count == 1 else " prodotti a rischio") -%}
+  {%- set subline = "Vulnerabilità con CVE confermate dagli articoli: valutare la patch." -%}
+{%- elif digest.check_count -%}
+  {%- set tone = {"bg": "#fffbeb", "bar": "#d97706", "fg": "#92400e", "icon": "&#x1F50D;"} -%}
+  {%- set headline = digest.check_count ~ (" segnalazione da verificare" if digest.check_count == 1 else " segnalazioni da verificare") -%}
+  {%- set subline = "Nessuna vulnerabilità confermata, ma qualcosa merita un controllo manuale." -%}
+{%- else -%}
+  {%- set tone = {"bg": "#f0fdf4", "bar": "#16a34a", "fg": "#166534", "icon": "&#x2705;"} -%}
+  {%- set headline = "Produzione OK" -%}
+  {%- set subline = "Nessuna vulnerabilità confermata sui prodotti monitorati." -%}
+{%- endif -%}
 <!DOCTYPE html>
-<html lang="it"><head><meta charset="utf-8"><title>{{ subject }}</title>
-<style>
-  body { font-family: Arial, Helvetica, sans-serif; max-width: 820px; margin: 0 auto; color: #1f2937; background: #f9fafb; }
-  .header { background: #1e3a5f; color: #fff; padding: 22px 30px; border-radius: 8px 8px 0 0; }
-  .header h1 { margin: 0; font-size: 21px; }
-  .header p { margin: 4px 0 0; font-size: 13px; opacity: .85; }
-  .banner { padding: 12px 20px; font-size: 14px; font-weight: bold; }
-  .b-alert { background: #fef3c7; border-left: 4px solid #f59e0b; }
-  .b-ok { background: #f0fdf4; border-left: 4px solid #16a34a; color: #15803d; }
-  .b-check { background: #f3f4f6; border-left: 4px solid #9ca3af; color: #374151; font-weight: normal; font-size: 13px; }
-  .b-error { background: #fef2f2; border-left: 4px solid #dc2626; color: #b91c1c; }
-  .b-feeds { background: #fffbeb; border-left: 4px solid #fde68a; color: #b45309; font-weight: normal; font-size: 12px; }
-  .section { background: #fff; margin: 12px 0; padding: 18px 26px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .section h2 { margin: 0 0 14px; font-size: 16px; color: #1e3a5f; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px; }
-  .executive { font-size: 14px; line-height: 1.7; background: #f8fafc; border-left: 4px solid #1e3a5f; padding: 14px 18px; }
-  table.prod { width: 100%; border-collapse: separate; border-spacing: 6px; }
-  td.p { width: 50%; vertical-align: top; padding: 9px 12px; border-radius: 6px; font-size: 13px; border: 1px solid #e5e7eb; }
-  td.at_risk { background: #fff7ed; border-color: #fed7aa; }
-  td.check { background: #f9fafb; border: 1px dashed #9ca3af; }
-  td.safe { background: #f0fdf4; border-color: #bbf7d0; }
-  .pname { font-weight: bold; }
-  .pnote { color: #6b7280; font-size: 12px; margin-top: 2px; }
-  .pcve { color: #dc2626; font-family: monospace; font-size: 11px; margin-top: 3px; }
-  .news { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid #f3f4f6; }
-  .news:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
-  .news-title { font-weight: bold; font-size: 15px; }
-  .news-title a, .list a { color: #1e40af; text-decoration: none; }
-  .meta { font-size: 12px; color: #6b7280; margin: 2px 0 5px; }
-  .summary { font-size: 14px; line-height: 1.55; color: #374151; }
-  .badge { display: inline-block; border-radius: 4px; padding: 1px 7px; font-size: 11px; font-weight: bold; margin-left: 6px; }
-  .impact { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
-  .kev { background: #dc2626; color: #fff; }
-  .unverified { background: #e5e7eb; color: #374151; }
-  table.cves { width: 100%; border-collapse: collapse; }
-  table.cves td { vertical-align: top; padding: 6px 4px 12px; }
-  .sev { color: #fff; font-size: 11px; font-weight: bold; text-align: center; border-radius: 4px; padding: 4px 6px; width: 70px; }
-  .cveid { font-family: monospace; font-weight: bold; font-size: 13px; }
-  .links a { color: #6b7280; font-size: 11px; text-decoration: none; margin-right: 8px; }
-  .trend { margin-bottom: 12px; padding: 10px 14px; background: #f8fafc; border-left: 3px solid #1e3a5f; }
-  .trend b { color: #1e3a5f; }
-  .empty { color: #9ca3af; font-style: italic; font-size: 14px; }
-  .footer { text-align: center; font-size: 11px; color: #9ca3af; padding: 16px; }
-  pre { white-space: pre-wrap; font-size: 11px; background: #f3f4f6; padding: 8px; border-radius: 4px; }
-</style></head>
-<body>
-<div class="header">
-  <h1>{{ title }}</h1>
-  <p>{{ period_label }} &middot; {{ articles|length }} articoli analizzati</p>
+<html lang="it"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#eef2f7;{{ font }}">
+{#- testo mostrato dal client accanto all'oggetto, nascosto nel corpo -#}
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
+{%- if error %}Digest AI non generato: verificare manualmente.{% else %}{{ headline }} · {{ digest.cves|length }} CVE · {{ digest.top_news|length }} notizie · {{ articles|length }} articoli analizzati{% endif -%}
 </div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef2f7;">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;">
 
-{% if error %}
-<div class="banner b-error">&#x26A0;&#xFE0F; Il digest AI non è stato generato. Stato dei prodotti NON verificato.{% if mode == 'daily' %} Le notizie verranno riproposte nel prossimo digest.{% endif %}</div>
-{% else %}
-  {% if digest.alerts_count %}
-<div class="banner b-alert">&#x26A0;&#xFE0F; {{ digest.alerts_count }} {{ 'prodotto' if digest.alerts_count == 1 else 'prodotti' }} in produzione con vulnerabilità rilevate</div>
-  {% else %}
-<div class="banner b-ok">&#x2705; Nessuna vulnerabilità confermata sui prodotti in produzione</div>
-  {% endif %}
-  {% if digest.check_count %}
-<div class="banner b-check">&#x2754; {{ digest.check_count }} {{ 'segnalazione' if digest.check_count == 1 else 'segnalazioni' }} da verificare manualmente (senza CVE o non confermate dagli articoli)</div>
-  {% endif %}
-{% endif %}
-{% if failed_sources %}
-<div class="banner b-feeds">Fonti non raggiungibili ({{ failed_sources|length }}/{{ total_sources }}): {{ failed_sources|join(', ') }}</div>
-{% endif %}
+{#- Intestazione -#}
+<tr><td style="background:#0f172a;border-radius:12px 12px 0 0;padding:26px 28px 22px;">
+  <div style="color:#94a3b8;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;">&#x1F6E1;&#xFE0F; {{ title }}</div>
+  <div style="color:#ffffff;font-size:24px;font-weight:700;margin-top:6px;">{{ period_label }}</div>
+  <div style="color:#cbd5e1;font-size:13px;margin-top:4px;">{{ articles|length }} articoli analizzati &middot; {{ total_sources - failed_sources|length }}/{{ total_sources }} fonti raggiungibili</div>
+</td></tr>
 
-{% if error %}
-<div class="section"><h2>Dettaglio errore</h2>
-  <p style="font-size:13px">{{ error }}</p>
-  {% if error_raw %}<pre>{{ error_raw }}</pre>{% endif %}
-</div>
-<div class="section list"><h2>&#x1F4F0; Articoli raccolti ({{ articles|length }})</h2>
-  {% for a in articles[:80] %}<div class="meta">[{{ a.source }}] <a href="{{ a.link|safe_url }}">{{ a.title }}</a></div>{% else %}<p class="empty">Nessun articolo.</p>{% endfor %}
-</div>
-{% else %}
+{#- Barra di stato -#}
+<tr><td style="background:{{ tone.bg }};border-left:6px solid {{ tone.bar }};padding:18px 24px;">
+  <div style="color:{{ tone.fg }};font-size:19px;font-weight:700;">{{ tone.icon|safe }} {{ headline }}</div>
+  <div style="color:{{ tone.fg }};font-size:13px;margin-top:3px;opacity:.9;">{{ subline }}</div>
+</td></tr>
 
-{% if digest.executive_summary %}
-<div class="section"><h2>&#x1F4CB; Executive summary</h2><div class="executive">{{ digest.executive_summary }}</div></div>
-{% endif %}
+{%- if not error %}
+{#- Numeri chiave -#}
+<tr><td style="background:#ffffff;padding:6px 12px;border-bottom:1px solid #e2e8f0;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+  {%- for value, label, color in [
+      (digest.alerts_count, "a rischio", "#dc2626" if digest.alerts_count else "#94a3b8"),
+      (digest.check_count, "da verificare", "#d97706" if digest.check_count else "#94a3b8"),
+      (digest.cves|length, "CVE", "#0f172a"),
+      (digest.top_news|length, "notizie", "#0f172a")] %}
+    <td align="center" width="25%" style="padding:12px 4px;">
+      <div style="font-size:26px;font-weight:800;color:{{ color }};line-height:1;">{{ value }}</div>
+      <div style="{{ muted }}margin-top:5px;text-transform:uppercase;letter-spacing:.05em;font-size:10px;font-weight:700;">{{ label }}</div>
+    </td>
+  {%- endfor %}
+  </tr></table>
+</td></tr>
+{%- endif %}
 
-<div class="section"><h2>&#x1F3ED; Stato prodotti in produzione</h2>
-<table class="prod">
-{% for row in digest.production_status|batch(2) %}<tr>
-  {% for p in row %}<td class="p {{ p.status }}">
-    <div class="pname">{% if p.status == 'at_risk' %}&#x26A0;&#xFE0F;{% elif p.status == 'check' %}&#x2754;{% else %}&#x2705;{% endif %} {{ p.product }}</div>
-    {% if p.status != 'safe' and p.note %}<div class="pnote">{{ p.note }}</div>{% endif %}
-    {% if p.status != 'safe' and p.cve_ids %}<div class="pcve">{{ p.cve_ids|join(' · ') }}</div>{% endif %}
-    {% if p.status == 'check' %}<div class="pnote"><i>Da verificare: {{ p.check_reason }}</i></div>{% endif %}
-  </td>{% endfor %}{% if row|length == 1 %}<td></td>{% endif %}
-</tr>{% endfor %}
-</table></div>
+{%- if failed_sources %}
+<tr><td style="background:#fffbeb;padding:10px 24px;color:#92400e;font-size:12px;border-bottom:1px solid #fde68a;">
+  Fonti non raggiungibili ({{ failed_sources|length }}/{{ total_sources }}): {{ failed_sources|join(', ') }}
+</td></tr>
+{%- endif %}
 
-<div class="section"><h2>&#x1F4F0; Notizie principali ({{ digest.top_news|length }})</h2>
-{% for n in digest.top_news|sort(attribute='production_impact', reverse=true) %}
-  <div class="news">
-    <div class="news-title"><a href="{{ n.url|safe_url }}">{{ n.title }}</a>{% if n.production_impact %}<span class="badge impact">&#x26A0;&#xFE0F; {{ (n.impacted_products or [])|join(', ') }}</span>{% endif %}</div>
-    <div class="meta">{{ n.source }}</div>
-    <div class="summary">{{ n.summary }}</div>
+<tr><td style="padding:16px 0 0;">
+
+{%- if error %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ card }}margin-bottom:14px;"><tr><td style="padding:20px 24px;">
+  <div style="{{ h2 }}">Dettaglio errore</div>
+  <div style="{{ text }}">{{ error }}</div>
+  {%- if error_raw %}<pre style="white-space:pre-wrap;font-size:11px;background:#f1f5f9;padding:10px;border-radius:6px;color:#334155;{{ mono }}">{{ error_raw }}</pre>{% endif %}
+</td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ card }}margin-bottom:14px;"><tr><td style="padding:20px 24px;">
+  <div style="{{ h2 }}">&#x1F4F0; Articoli raccolti ({{ articles|length }})</div>
+  {%- for a in articles[:80] %}
+  <div style="font-size:13px;line-height:1.5;margin-bottom:6px;"><span style="{{ muted }}">{{ a.source }}</span> &middot; <a href="{{ a.link|safe_url }}" style="{{ link }}">{{ a.title }}</a></div>
+  {%- else %}<div style="{{ muted }}font-style:italic;">Nessun articolo.</div>{% endfor %}
+</td></tr></table>
+
+{%- else %}
+
+{%- if digest.executive_summary %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ card }}margin-bottom:14px;"><tr><td style="padding:20px 24px;">
+  <div style="{{ h2 }}">&#x1F4CB; Executive summary</div>
+  <div style="{{ text }}font-size:15px;line-height:1.65;">{{ digest.executive_summary }}</div>
+</td></tr></table>
+{%- endif %}
+
+{#- Prodotti: in evidenza solo quelli da guardare, gli altri in una riga compatta -#}
+{%- set flagged = digest.production_status|rejectattr("status", "equalto", "safe")|list %}
+{%- set safe = digest.production_status|selectattr("status", "equalto", "safe")|list %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ card }}margin-bottom:14px;"><tr><td style="padding:20px 24px;">
+  <div style="{{ h2 }}">&#x1F3ED; Prodotti in produzione</div>
+  {%- for p in flagged %}
+  {%- set risk = p.status == "at_risk" %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:10px;background:{{ '#fef2f2' if risk else '#fffbeb' }};border-left:4px solid {{ '#dc2626' if risk else '#d97706' }};border-radius:6px;"><tr><td style="padding:12px 16px;">
+    <div style="font-size:15px;font-weight:700;color:#0f172a;">{{ p.product }}
+      {{ chip("A RISCHIO", "#dc2626", "#ffffff") if risk else chip("DA VERIFICARE", "#d97706", "#ffffff") }}</div>
+    {%- if p.note %}<div style="{{ text }}font-size:13px;margin-top:5px;">{{ p.note }}</div>{% endif %}
+    {%- if p.cve_ids %}<div style="margin-top:7px;">{% for cid in p.cve_ids %}<span style="display:inline-block;{{ mono }}font-size:12px;background:#ffffff;border:1px solid #e2e8f0;border-radius:4px;padding:1px 6px;margin:0 4px 4px 0;color:#0f172a;">{{ cid }}</span>{% endfor %}</div>{% endif %}
+    {%- if not risk %}<div style="{{ muted }}margin-top:6px;font-style:italic;">Perché da verificare: {{ p.check_reason }}</div>{% endif %}
+    {%- if p.source_url %}<div style="margin-top:6px;font-size:12px;"><a href="{{ p.source_url|safe_url }}" style="{{ link }}">Fonte &rarr;</a></div>{% endif %}
+  </td></tr></table>
+  {%- endfor %}
+  {%- if safe %}
+  <div style="{{ muted }}margin:{{ '6px' if flagged else '0' }} 0 8px;">&#x2705; Nessuna segnalazione ({{ safe|length }}):</div>
+  <div style="line-height:26px;">{% for p in safe %}{{ chip(p.product, "#f0fdf4", "#166534") }} {% endfor %}</div>
+  {%- endif %}
+</td></tr></table>
+
+{#- CVE -#}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ card }}margin-bottom:14px;"><tr><td style="padding:20px 24px;">
+  <div style="{{ h2 }}">&#x1F6A8; CVE ({{ digest.cves|length }})</div>
+  {%- for c in digest.cves %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{% if not loop.last %}border-bottom:1px solid #f1f5f9;{% endif %}"><tr>
+    <td width="78" valign="top" style="padding:{{ '0' if loop.first else '14px' }} 0 14px;">
+      <div style="background:{{ c.severity|severity_color }};color:#ffffff;border-radius:6px;text-align:center;padding:6px 4px;">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;">{{ c.severity or "N/D" }}</div>
+        {%- if c.nvd_score is defined %}<div style="font-size:17px;font-weight:800;line-height:1.1;">{{ c.nvd_score }}</div>{% endif %}
+      </div>
+    </td>
+    <td valign="top" style="padding:{{ '0' if loop.first else '14px' }} 0 14px 14px;">
+      <div><span style="{{ mono }}font-weight:700;font-size:14px;color:#0f172a;">{{ c.id }}</span>
+        {% if c.nvd_kev %}{{ chip("SFRUTTATA · KEV CISA", "#7f1d1d", "#ffffff") }}{% endif %}
+        {% if c.production_impact %}{{ chip("&#x26A0;&#xFE0F; "|safe ~ c.impacted_products|join(", "), "#fee2e2", "#991b1b") }}{% endif %}
+        {% if not c.in_sources %}{{ chip("ID DA VERIFICARE", "#e2e8f0", "#334155") }}{% endif %}</div>
+      {%- if c.affected %}<div style="{{ muted }}margin-top:3px;font-weight:600;">{{ c.affected }}</div>{% endif %}
+      <div style="{{ text }}font-size:13px;margin-top:4px;">{{ c.description or c.nvd_description }}</div>
+      {%- if c.valid_id %}<div style="margin-top:6px;font-size:12px;"><a href="https://nvd.nist.gov/vuln/detail/{{ c.id }}" style="{{ link }}">NVD &rarr;</a>&nbsp;&nbsp;&nbsp;<a href="https://www.cve.org/CVERecord?id={{ c.id }}" style="{{ link }}">CVE.org &rarr;</a></div>{% endif %}
+    </td>
+  </tr></table>
+  {%- else %}<div style="{{ muted }}font-style:italic;font-size:14px;">Nessuna CVE rilevante.</div>{% endfor %}
+  {%- if nvd_stats and nvd_stats.failed %}<div style="{{ muted }}font-style:italic;margin-top:8px;">Arricchimento NVD non riuscito per {{ nvd_stats.failed }} CVE.</div>{% endif %}
+</td></tr></table>
+
+{#- Notizie -#}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ card }}margin-bottom:14px;"><tr><td style="padding:20px 24px;">
+  <div style="{{ h2 }}">&#x1F4F0; Notizie principali ({{ digest.top_news|length }})</div>
+  {%- for n in digest.top_news|sort(attribute="production_impact", reverse=true) %}
+  <div style="padding:{{ '0' if loop.first else '14px' }} 0 14px;{% if not loop.last %}border-bottom:1px solid #f1f5f9;{% endif %}">
+    <div style="font-size:15px;font-weight:700;line-height:1.35;"><a href="{{ n.url|safe_url }}" style="color:#0f172a;text-decoration:none;">{{ n.title }}</a></div>
+    <div style="margin-top:4px;"><span style="{{ muted }}font-weight:600;">{{ n.source }}</span>
+      {% if n.production_impact %}&nbsp;{{ chip("&#x26A0;&#xFE0F; "|safe ~ n.impacted_products|join(", "), "#fee2e2", "#991b1b") }}{% endif %}</div>
+    <div style="{{ text }}margin-top:6px;">{{ n.summary }}</div>
   </div>
-{% else %}<p class="empty">Nessuna notizia rilevante.</p>{% endfor %}
-</div>
+  {%- else %}<div style="{{ muted }}font-style:italic;font-size:14px;">Nessuna notizia rilevante.</div>{% endfor %}
+</td></tr></table>
 
-<div class="section"><h2>&#x1F534; CVE ({{ digest.cves|length }})</h2>
-{% if digest.cves %}<table class="cves">
-{% for c in digest.cves %}<tr>
-  <td style="width:80px"><div class="sev" style="background:{{ c.severity|severity_color }}">{{ c.severity or 'N/D' }}</div></td>
-  <td>
-    <span class="cveid">{{ c.id }}</span>
-    {% if c.nvd_score is defined %}<b style="color:{{ c.severity|severity_color }};font-size:12px"> CVSS {{ c.nvd_score }}</b>{% endif %}
-    {% if c.nvd_kev %}<span class="badge kev">KEV CISA</span>{% endif %}
-    {% if not c.in_sources %}<span class="badge unverified">ID DA VERIFICARE</span>{% endif %}
-    {% if c.production_impact %}<span class="badge impact">&#x26A0;&#xFE0F; {{ c.impacted_products|join(', ') }}</span>{% endif %}
-    <div class="meta">{{ c.affected }}</div>
-    <div class="summary" style="font-size:13px">{{ c.description or c.nvd_description }}</div>
-    {% if c.valid_id %}<div class="links"><a href="https://nvd.nist.gov/vuln/detail/{{ c.id }}">&#x2192; NVD</a><a href="https://www.cve.org/CVERecord?id={{ c.id }}">&#x2192; CVE.org</a></div>{% endif %}
-  </td>
-</tr>{% endfor %}
-</table>{% else %}<p class="empty">Nessuna CVE rilevante.</p>{% endif %}
-{% if nvd_stats and nvd_stats.failed %}<p class="empty">Arricchimento NVD non riuscito per {{ nvd_stats.failed }} CVE.</p>{% endif %}
-</div>
+{%- if digest.weekly_trends %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ card }}margin-bottom:14px;"><tr><td style="padding:20px 24px;">
+  <div style="{{ h2 }}">&#x1F4C8; Trend della settimana</div>
+  {%- for t in digest.weekly_trends %}
+  <div style="border-left:3px solid #6366f1;padding:2px 0 2px 14px;margin-bottom:14px;">
+    <div style="font-size:14px;font-weight:700;color:#0f172a;">{{ t.title }}</div>
+    <div style="{{ text }}font-size:13px;margin-top:3px;">{{ t.description }}</div>
+  </div>
+  {%- endfor %}
+</td></tr></table>
+{%- endif %}
 
-{% if digest.weekly_trends %}
-<div class="section"><h2>&#x1F4C8; Trend</h2>
-{% for t in digest.weekly_trends %}<div class="trend"><b>{{ t.title }}</b><div class="summary" style="font-size:13px">{{ t.description }}</div></div>{% endfor %}
-</div>
-{% endif %}
-{% endif %}
+{%- endif %}
+</td></tr>
 
-<div class="footer">Generato da cyber-digest &middot; modello: {{ model }} &middot; fonti: {{ sources|join(', ') }} &middot; {{ generated_at }}</div>
+{#- Piè di pagina -#}
+<tr><td align="center" style="padding:8px 20px 4px;color:#94a3b8;font-size:11px;line-height:1.6;">
+  Generato da cyber-digest il {{ generated_at }} &middot; modello {{ model }}<br>
+  Fonti: {{ sources|join(" · ") }}
+</td></tr>
+
+</table>
+</td></tr>
+</table>
 </body></html>
