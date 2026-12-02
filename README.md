@@ -9,6 +9,14 @@ Funziona con qualsiasi API compatibile OpenAI: un modello open weight come
 Qwen3.8-27B su un cloud europeo (OVHcloud AI Endpoints, regolo.ai), un modello
 locale con Ollama/vLLM, oppure AWS Bedrock.
 
+> **Solo a titolo di esempio.** Questo repository accompagna un post su come
+> coprire con poca spesa il primo passo dei controlli A.5.7 e A.8.8: restare
+> informati su ciò che riguarda i propri sistemi. Non è un prodotto né un
+> servizio mantenuto. Prendilo come punto di partenza da adattare e verificare
+> nel tuo contesto. Non sostituisce una piattaforma di vulnerability management
+> e non copre le dipendenze delle applicazioni (librerie npm, Composer, pip…).
+> Viene fornito "così com'è", senza garanzie (vedi [Licenza](#licenza)).
+
 ## Perché
 
 La ISO/IEC 27001:2022 chiede di raccogliere informazioni sulle minacce
